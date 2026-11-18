@@ -67,9 +67,14 @@ struct Cli {
 }
 
 fn main() -> Result<()> {
+    // Before anything runs git or starts another program.
+    let path_repair = tt_git_gui::git_path::repair();
     color_eyre::install()?;
     let args = Cli::parse();
     let _log_guard = init_tracing();
+    if let Some(repair) = path_repair {
+        tracing::warn!("{repair}");
+    }
     if let Some(dir) = &args.finish_update {
         return finish_update(dir, args.installer.as_deref());
     }
@@ -116,8 +121,9 @@ fn main() -> Result<()> {
     let first_path = paths.next();
     let more: Vec<PathBuf> = paths.collect();
     // Outside a repository, the start window asks which to open (saying
-    // why, when the folder was named on the command line).
-    let mut not_a_repo = None;
+    // why, when the folder was named on the command line). So does one
+    // where git couldn't run: a GUI app has no console to say so on.
+    let mut start_error = None;
     let open_repository = args.open_repository;
     let repo = if args.start_window || open_repository {
         None
@@ -130,10 +136,15 @@ fn main() -> Result<()> {
             Ok(repo) => Some(repo),
             Err(e @ GitError::NotARepo(_)) => {
                 tracing::info!("{e}: showing the start window");
-                not_a_repo = named.then(|| e.to_string());
+                start_error = named.then(|| e.to_string());
                 None
             }
-            Err(e) => return Err(e).wrap_err("opening repository"),
+            Err(e) => {
+                let error = format!("can't open {}:\n{e}", repo_path.display());
+                tracing::error!("{error}");
+                start_error = Some(error);
+                None
+            }
         }
     };
     let check_for_updates = global.config()?.ui.check_for_updates;
@@ -198,7 +209,7 @@ fn main() -> Result<()> {
         start_updates(check_for_updates, cx);
         let opened = match first {
             Some((app, rx)) => tt_git_gui::open_window(app, rx, cx).map(|_| ()),
-            None => tt_git_gui::start::open(not_a_repo, cx).map(|start| {
+            None => tt_git_gui::start::open(start_error, cx).map(|start| {
                 if open_repository {
                     tt_git_gui::start::pick(start, cx);
                 }

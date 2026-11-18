@@ -10,6 +10,8 @@
 //! use with the same `cfg`.
 
 #[cfg(windows)]
+pub mod env;
+#[cfg(windows)]
 pub mod foreground;
 #[cfg(windows)]
 pub mod jump_list;

@@ -12,6 +12,7 @@ use gpui::{
 };
 use tt_git_app::theme::Theme;
 use tt_git_app::view::StyleRole;
+use tt_git_core::{GitCli, GitError, Repo};
 
 use crate::font::MonoFont;
 use crate::theme::GuiTheme;
@@ -78,6 +79,12 @@ pub fn pick(start: WindowHandle<Root>, cx: &mut App) {
     });
 }
 
+/// Whether the recent repository at `path` is gone for good: its folder is
+/// missing, or git says it isn't in a repository.
+fn gone(path: &Path) -> bool {
+    !path.is_dir() || matches!(Repo::discover(path, &GitCli::new(path)), Err(GitError::NotARepo(_)))
+}
+
 /// The start windows that are open.
 pub fn windows(cx: &mut App) -> Vec<WindowHandle<Root>> {
     cx.windows()
@@ -134,8 +141,10 @@ impl StartView {
         self.error.as_deref()
     }
 
-    /// Opens the recent repository at `index`. One that fails is dropped
-    /// from the list (and from what's remembered) and the error shown.
+    /// Opens the recent repository at `index`, or shows why it didn't open.
+    /// One whose folder is gone, or isn't a repository any more, is dropped
+    /// from the list (and from what's remembered). Any other failure (git
+    /// not found, say) leaves it there to try again.
     pub fn open_recent(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = self.recent.get(index).map(|r| r.path.clone()) else {
             return;
@@ -143,9 +152,11 @@ impl StartView {
         match windows::open_path(&path, cx) {
             Ok(_) => window.remove_window(),
             Err(e) => {
-                window_state::forget_repo(&path, cx);
-                self.recent.remove(index);
-                self.selected = self.selected.min(self.recent.len().saturating_sub(1));
+                if gone(&path) {
+                    window_state::forget_repo(&path, cx);
+                    self.recent.remove(index);
+                    self.selected = self.selected.min(self.recent.len().saturating_sub(1));
+                }
                 self.error = Some(e);
                 cx.notify();
             }
@@ -332,5 +343,14 @@ mod tests {
         let icon = cx.debug_bounds("title icon").expect("icon drawn");
         assert_eq!(icon.size, gpui::size(gpui::px(16.), gpui::px(16.)));
         assert!(icon.bottom() <= gpui::component::TITLE_BAR_HEIGHT, "{icon:?}");
+    }
+
+    #[test]
+    fn only_a_missing_folder_or_one_outside_a_repo_is_gone() {
+        let sb = tt_git_testkit::Sandbox::new();
+        assert!(!super::gone(sb.path()));
+        let outside = tempfile::tempdir().unwrap();
+        assert!(super::gone(outside.path()));
+        assert!(super::gone(&outside.path().join("deleted")));
     }
 }

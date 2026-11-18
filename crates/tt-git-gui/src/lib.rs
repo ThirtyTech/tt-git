@@ -24,6 +24,7 @@ pub mod dialogs;
 pub mod dock;
 pub mod font;
 pub mod frame;
+pub mod git_path;
 pub mod gpui_tokio;
 pub mod handoff;
 pub mod help_bar;
