@@ -9,7 +9,11 @@ import Screenshot from '../../../components/Screenshot.astro';
 ## Requirements
 
 - **git 2.31 or newer** on your `PATH`, as for the
-  [terminal app](/getting-started/install/#requirements).
+  [terminal app](/getting-started/install/#requirements). On Windows, a
+  program started from something that has been running since before git
+  went on your `PATH` (an installer run from a browser, say) gets the old
+  `PATH`. When git isn't on it, the desktop app adds your `PATH` as
+  Windows has it now, and Git for Windows' install folder, to its own.
 - Windows (x64), macOS (Apple Silicon) or Linux (x64, arm64). There's no
   desktop app for Windows on arm64 yet; the terminal app runs there.
 - On Linux, a graphics driver with Vulkan, and the system libraries listed
@@ -406,7 +410,9 @@ start window instead:
   repositories, and each opens in its own window.
 - **Recent** lists the last 10 repositories you opened, newest first. Click
   one to open it. One whose folder is gone says *(missing)*; opening it
-  fails, says why, and drops it from the list.
+  fails, says why, and drops it from the list. So does one that isn't a
+  repository any more. If it fails for another reason (git couldn't run,
+  say), the message says why and the repository stays in the list.
 
 | Key | Does |
 |---|---|
@@ -417,7 +423,8 @@ start window instead:
 
 The start window closes once a repository opens. If you named a folder on
 the command line, or picked **Open in tt-git** in Finder on one, that isn't
-in a repository, it opens with a message saying so.
+in a repository, it opens with a message saying so. If git can't run at
+all when tt-git starts, the start window opens with that error too.
 
 ## Opening another repository
 
