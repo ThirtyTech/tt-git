@@ -344,8 +344,9 @@ const SYNCED: &str = " 🔗";
 pub const WORKTREE: &str = "🌳";
 
 /// Marks a label moved off a merge the graph leaves out, onto the commit
-/// drawn in its place: the ref is a merge above it.
-const MOVED: &str = " ↑";
+/// drawn in its place: the ref is a merge above it. A join, not an arrow,
+/// since ↑ and ↓ already mean ahead and behind.
+const MOVED: &str = " ⋈";
 
 fn label_text(label: &RefLabel) -> (String, StyleRole) {
     let synced = if label.synced { SYNCED } else { "" };

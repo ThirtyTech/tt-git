@@ -67,6 +67,6 @@ fn a_branch_at_a_hidden_merge_shows_on_the_commit_in_its_place() {
     t.press("m");
     assert_eq!(summaries(&t), ["side one", "two", "one"]);
     let lines = t.pane_lines(PaneId::Graph);
-    assert!(lines[0].contains("main ↑"), "main moved, marked: {lines:#?}");
+    assert!(lines[0].contains("main ⋈"), "main moved, marked: {lines:#?}");
     assert!(lines[0].contains("[side]"), "side is really there: {lines:#?}");
 }
