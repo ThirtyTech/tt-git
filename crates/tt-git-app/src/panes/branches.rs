@@ -691,6 +691,18 @@ impl BranchesPane {
         }
     }
 
+    /// What `d` on `entry` asks, or why it can't be deleted. A branch another
+    /// worktree has checked out is deleted along with that worktree.
+    fn delete_branch_modal(&self, entry: &BranchEntry) -> Result<Modal, String> {
+        if let Some(local) = &entry.local
+            && !entry.is_head
+            && let Some((wt, name)) = self.worktree_with_branch(&local.short_name)
+        {
+            return delete_with_worktree_modal(&local.short_name, wt, name);
+        }
+        Self::delete_modal(entry).ok_or_else(|| "can't delete the checked-out branch".to_string())
+    }
+
     fn delete_modal(entry: &BranchEntry) -> Option<Modal> {
         if let Some(local) = &entry.local {
             if entry.is_head {
@@ -980,9 +992,9 @@ r also deletes it on {remote} (`git push {remote} --delete refs/tags/{name}`)."
                 }),
                 None => ctx.emit(Action::Notify("that's the checked-out branch".into())),
             },
-            Command::DeleteBranch => match Self::delete_modal(entry) {
-                Some(modal) => ctx.emit(Action::OpenModal(modal)),
-                None => ctx.emit(Action::Notify("can't delete the checked-out branch".into())),
+            Command::DeleteBranch => match self.delete_branch_modal(entry) {
+                Ok(modal) => ctx.emit(Action::OpenModal(modal)),
+                Err(why) => ctx.emit(Action::Notify(why)),
             },
             Command::RenameBranch => match &entry.local {
                 Some(local) => ctx.emit(Action::OpenModal(Modal::prompt(
@@ -1211,6 +1223,51 @@ fn remove_modal(wt: &Worktree, name: &str) -> Result<Modal, String> {
             name: name.to_string(),
             branch: wt.branch.clone(),
             force: false,
+            delete_branch: false,
+        },
+    ))
+}
+
+/// The confirmation for deleting `branch` while the worktree `wt` (shown as
+/// `name`) has it checked out, or why it can't be deleted. git refuses to
+/// delete a branch a worktree is using, so this removes the worktree first.
+fn delete_with_worktree_modal(branch: &str, wt: &Worktree, name: &str) -> Result<Modal, String> {
+    let at = wt.path.display();
+    if wt.main {
+        return Err(format!(
+            "{branch} is checked out in the main worktree at {at}; check out another branch there first"
+        ));
+    }
+    if let Some(reason) = &wt.locked {
+        let why = if reason.is_empty() {
+            String::new()
+        } else {
+            format!(" ({reason})")
+        };
+        return Err(format!(
+            "{branch} is checked out in worktree {name}, which is locked{why}; unlock it with git worktree unlock first"
+        ));
+    }
+    let folder = if wt.prunable.is_some() {
+        "Its folder is already gone, so it's dropped from git's list of worktrees."
+    } else {
+        "Its folder is deleted."
+    };
+    Ok(Modal::confirm(
+        "Delete branch",
+        format!(
+            "{branch} is checked out in worktree {name} at\n{at},\n\
+             and git won't delete a branch a worktree is using.\n\n\
+             Remove that worktree, then delete {branch}? {folder}\n\
+             (If the worktree has uncommitted or untracked changes, or the branch is not fully merged, \
+             you will be asked again.)"
+        ),
+        GitOp::RemoveWorktree {
+            path: wt.path.clone(),
+            name: name.to_string(),
+            branch: Some(branch.to_string()),
+            force: false,
+            delete_branch: true,
         },
     ))
 }

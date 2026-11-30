@@ -2542,8 +2542,31 @@ impl App {
             self.op_event(&op, head.as_deref());
         }
         match result {
-            Ok(_) => self.renew_notice(format!("✓ {done}")),
+            Ok(_) => {
+                self.renew_notice(format!("✓ {done}"));
+                // The worktree that held the branch is gone; now git lets it go.
+                if let GitOp::RemoveWorktree {
+                    branch: Some(branch),
+                    delete_branch: true,
+                    ..
+                } = &op
+                {
+                    self.update(Action::Run(GitOp::DeleteBranch {
+                        name: branch.clone(),
+                        force: false,
+                    }));
+                }
+            }
             Err(err) => match op {
+                GitOp::DeleteBranch { name, .. } if err.contains("used by worktree") => {
+                    self.notice = None;
+                    self.error = Some(format!(
+                        "{label} failed:\n{name} is checked out in another worktree, and git won't delete \
+                         a branch a worktree is using.\n\
+                         Press d on it again to remove that worktree and then the branch, \
+                         or check out another branch in that worktree.\n\n{err}"
+                    ));
+                }
                 GitOp::DeleteBranch { name, force: false } if err.contains("not fully merged") => {
                     self.notice = None;
                     self.modal = Some(Modal::confirm(
@@ -2557,6 +2580,7 @@ impl App {
                     name,
                     branch,
                     force: false,
+                    delete_branch,
                 } if err.contains("modified or untracked") => {
                     self.notice = None;
                     self.modal = Some(Modal::confirm(
@@ -2570,6 +2594,7 @@ impl App {
                             name,
                             branch,
                             force: true,
+                            delete_branch,
                         },
                     ));
                 }

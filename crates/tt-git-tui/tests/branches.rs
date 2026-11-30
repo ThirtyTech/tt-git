@@ -197,6 +197,53 @@ fn cannot_delete_checked_out_branch() {
 }
 
 #[test]
+fn deleting_a_branch_a_worktree_has_removes_the_worktree_first() {
+    let sb = Sandbox::new();
+    sb.commit("base");
+    sb.branch("feature");
+    let wt = sb.root().join("feature-wt");
+    sb.git(&["worktree", "add", "-q", wt.to_str().unwrap(), "feature"]);
+    let mut t = TestDriver::with_size(Config::default(), &sb, 120, 30);
+    t.press("3");
+    let idx = names(&t).iter().position(|n| n == "feature").unwrap();
+    for _ in 0..idx {
+        t.press("j");
+    }
+    t.press("d");
+    let screen = t.screen();
+    assert!(screen.contains("feature is checked out in worktree"), "{screen}");
+    assert!(
+        screen.contains("Remove that worktree, then delete feature?"),
+        "{screen}"
+    );
+    t.press("y");
+    assert!(t.app().error().is_none(), "{:?}", t.app().error());
+    assert!(!wt.exists());
+    assert!(!names(&t).contains(&"feature".to_string()));
+    assert!(!sb.git(&["worktree", "list"]).contains("feature-wt"));
+}
+
+#[test]
+fn deleting_a_branch_the_main_worktree_has_says_why_not() {
+    let sb = Sandbox::new();
+    sb.commit("base");
+    sb.branch("elsewhere");
+    let wt = sb.root().join("elsewhere-wt");
+    sb.git(&["worktree", "add", "-q", wt.to_str().unwrap(), "elsewhere"]);
+    // tt-git runs in the linked worktree; the main one has main checked out.
+    let mut t = TestDriver::at(Config::default(), &sb, &wt, 120, 30);
+    t.press("3");
+    let idx = names(&t).iter().position(|n| n == "main").unwrap();
+    for _ in 0..idx {
+        t.press("j");
+    }
+    t.press("d");
+    assert!(t.app().modal().is_none());
+    let notice = t.app().notice().unwrap_or_default().to_string();
+    assert!(notice.contains("main is checked out in the main worktree"), "{notice}");
+}
+
+#[test]
 fn selecting_a_branch_moves_the_graph() {
     let sb = Sandbox::new();
     sb.commit("base");

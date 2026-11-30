@@ -170,11 +170,14 @@ pub enum GitOp {
     },
     /// `git worktree remove` (with `--force`, even with changes). `name`
     /// is how the worktrees tab shows it; `branch` is what it had checked out.
+    /// With `delete_branch`, `branch` is deleted once the worktree is gone:
+    /// git won't delete a branch a worktree has checked out.
     RemoveWorktree {
         path: std::path::PathBuf,
         name: String,
         branch: Option<String>,
         force: bool,
+        delete_branch: bool,
     },
     /// Not git: installs tt-git release `tag` over the running binary.
     SelfUpdate {
