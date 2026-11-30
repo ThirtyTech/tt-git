@@ -223,6 +223,13 @@ Only local branches can be renamed.
   `git branch -D`.
 - **A remote-only branch** is deleted on the remote: the dialog shows the
   command it will run, `git push <remote> --delete <branch>`.
+- **A branch another worktree has checked out** can't be deleted while that
+  worktree uses it; git refuses. The dialog says which worktree has it and
+  where, and asks to remove that worktree (its folder is deleted) and then
+  delete the branch. You're asked again if the worktree has uncommitted or
+  untracked changes, or if the branch isn't fully merged. If it's the main
+  worktree, or a locked one, tt-git says so and deletes nothing: check out
+  another branch there, or unlock it, first.
 - The checked-out branch can't be deleted.
 
 Every confirmation takes <kbd>y</kbd> to go ahead and <kbd>n</kbd> or

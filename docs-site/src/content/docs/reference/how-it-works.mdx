@@ -233,7 +233,7 @@ switch.
 | New branch | `git switch -c <name> <start>` |
 | New branch in a worktree | `git worktree add -b <name> .worktrees/<name> <start>`, and `.worktrees/` is added to `.git/info/exclude` |
 | Rename | `git branch -m <old> <new>` |
-| Delete local | `git branch -d`, then `git branch -D` if you confirm a force delete |
+| Delete local | `git branch -d`, then `git branch -D` if you confirm a force delete. A branch another worktree has checked out (from `git worktree list`) gets `git worktree remove <path>` first (`--force` if you confirm losing its changes). |
 | Delete remote | `git push <remote> --delete <branch>` |
 | Merge | `git merge --no-edit <target>` |
 | Pull | `git pull --no-edit` |
