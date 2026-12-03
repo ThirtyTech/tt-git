@@ -31,6 +31,45 @@ pub enum LogScope {
     Head { upstream: Option<String> },
 }
 
+/// The order a log lists its commits in. Both list every child before its
+/// parents, newest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LogOrder {
+    /// `--topo-order`: a branch's commits together, each merge's merged-in
+    /// commits listed before the line it was merged into.
+    #[default]
+    Topo,
+    /// `--date-order`: by commit date, so the commits of branches worked
+    /// on at the same time are interleaved.
+    Date,
+}
+
+impl LogOrder {
+    pub fn toggled(self) -> Self {
+        match self {
+            LogOrder::Topo => LogOrder::Date,
+            LogOrder::Date => LogOrder::Topo,
+        }
+    }
+
+    /// The `git log` option that lists commits in this order.
+    pub fn flag(self) -> &'static str {
+        match self {
+            LogOrder::Topo => "--topo-order",
+            LogOrder::Date => "--date-order",
+        }
+    }
+
+    /// How it reads in config.toml (`graph.order`).
+    pub fn key(self) -> &'static str {
+        match self {
+            LogOrder::Topo => "topo",
+            LogOrder::Date => "date",
+        }
+    }
+}
+
 /// Narrows a log to some of its commits. Every part set must match.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LogFilter {
@@ -715,20 +754,21 @@ impl Repo {
     /// Streams commits in topological order, newest first, stopping after
     /// `limit` or when `on_commit` returns `false`.
     pub fn stream_commits(&self, scope: &LogScope, limit: usize, on_commit: impl FnMut(Commit) -> bool) -> Result<()> {
-        self.stream_commits_from(scope, 0, limit, on_commit)
+        self.stream_commits_from(scope, LogOrder::Topo, 0, limit, on_commit)
     }
 
     /// Like [`stream_commits`](Self::stream_commits), leaving out the first
     /// `skip` of the `limit` commits: with the same refs, the commits a
-    /// load with a smaller limit stopped before.
+    /// load with a smaller limit stopped before. Listed in `order`.
     pub fn stream_commits_from(
         &self,
         scope: &LogScope,
+        order: LogOrder,
         skip: usize,
         limit: usize,
         on_commit: impl FnMut(Commit) -> bool,
     ) -> Result<()> {
-        let mut args = topo_log_args(limit.saturating_sub(skip));
+        let mut args = log_args(order, limit.saturating_sub(skip));
         if skip > 0 {
             // git counts --max-count after skipping.
             args.push(format!("--skip={skip}"));
@@ -777,12 +817,19 @@ impl Repo {
     /// commit that changed the path, and an author or message filter keeps
     /// the real ones, so they may name commits not in the result.
     pub fn filtered_commits(&self, scope: &LogScope, filter: &LogFilter, limit: usize) -> Result<Vec<Commit>> {
-        self.filtered_log(scope, filter, limit).map(|log| log.commits)
+        self.filtered_log(scope, filter, LogOrder::Topo, limit)
+            .map(|log| log.commits)
     }
 
-    /// [`filtered_commits`](Self::filtered_commits), with how to draw the
-    /// commits around the merges left out.
-    pub fn filtered_log(&self, scope: &LogScope, filter: &LogFilter, limit: usize) -> Result<FilteredLog> {
+    /// [`filtered_commits`](Self::filtered_commits) in `order`, with how to
+    /// draw the commits around the merges left out.
+    pub fn filtered_log(
+        &self,
+        scope: &LogScope,
+        filter: &LogFilter,
+        order: LogOrder,
+        limit: usize,
+    ) -> Result<FilteredLog> {
         let diff = filter.message.as_deref().filter(|_| filter.search_in == SearchIn::Diff);
         let pattern = filter.message.as_deref().filter(|_| diff.is_none());
         let message = match pattern.map(|p| message_matcher(p, filter.search_in)).transpose() {
@@ -790,7 +837,7 @@ impl Repo {
             Err(e) => return Err(GitError::Refused(format!("invalid regex: {e}"))),
         };
         let whole = filter.search_in == SearchIn::Message && message.is_some();
-        let mut args = topo_log_args(limit);
+        let mut args = log_args(order, limit);
         if whole {
             // The raw message after the subject; see `parse::split_message`.
             let format = args
@@ -1590,11 +1637,11 @@ impl Walk {
     }
 }
 
-/// `git log` in topological order with [`parse::LOG_FORMAT`], up to `limit`.
-fn topo_log_args(limit: usize) -> Vec<String> {
+/// `git log` in `order` with [`parse::LOG_FORMAT`], up to `limit`.
+fn log_args(order: LogOrder, limit: usize) -> Vec<String> {
     vec![
         "log".into(),
-        "--topo-order".into(),
+        order.flag().into(),
         "-z".into(),
         parse::LOG_FORMAT.into(),
         format!("--max-count={limit}"),

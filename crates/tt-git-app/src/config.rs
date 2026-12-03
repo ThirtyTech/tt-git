@@ -9,6 +9,7 @@ use crate::editor::EditorConfig;
 use crate::keymap::{Keymap, KeymapError, KeysConfig};
 use crate::layout::Layout;
 use crate::panes::DateStyle;
+use tt_git_core::LogOrder;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -388,6 +389,10 @@ pub struct GraphConfig {
     pub dates: DateStyle,
     /// Draw the branch lanes at startup (`L` toggles them).
     pub lanes: bool,
+    /// The order commits are listed in: `topo` (each branch's commits kept
+    /// together) or `date` (by commit date). `O` toggles it and saves the
+    /// choice here.
+    pub order: LogOrder,
     /// Started in a subfolder of the repository, narrow the graph and
     /// Status to it at startup (`.` toggles it).
     pub filter_to_cwd: bool,
@@ -404,6 +409,7 @@ impl Default for GraphConfig {
             current_includes_upstream: true,
             dates: DateStyle::Relative,
             lanes: true,
+            order: LogOrder::Topo,
             filter_to_cwd: false,
             message_presets: None,
         }

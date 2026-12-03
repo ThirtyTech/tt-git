@@ -8,7 +8,7 @@ use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, Mou
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use tt_git_core::time::Clock;
-use tt_git_core::{Commit, GitCli, LogFilter, Repo};
+use tt_git_core::{Commit, GitCli, LogFilter, LogOrder, Repo};
 use tt_git_testkit::{Sandbox, TestDriver};
 use tt_git_tui::draw::{Draw, Hits};
 use tt_git_tui::jobs::Ctx;
@@ -149,6 +149,7 @@ fn superseded_graph_load_stops_streaming() {
             GraphScope::All,
             None,
             LogFilter::default(),
+            LogOrder::Topo,
             token,
             1000,
             None,

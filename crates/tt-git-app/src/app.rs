@@ -8,7 +8,8 @@ use tt_git_core::branches::matches_filter;
 use tt_git_core::time::SharedClock;
 use tt_git_core::{
     BranchDeletes, CheckoutPlan, CommitFile, FAST_FORWARD_UP_TO_DATE, FileState, GoneBranches, Head, IGNORE_TRACKED,
-    LogFilter, NoStep, Repo, ResetMode, ResetPlan, Stash, StatusEntry, UNDO_CHANGES_KEPT, UndoStep, message_prefixes,
+    LogFilter, LogOrder, NoStep, Repo, ResetMode, ResetPlan, Stash, StatusEntry, UNDO_CHANGES_KEPT, UndoStep,
+    message_prefixes,
 };
 
 use crate::action::{Action, RefsSnapshot};
@@ -427,6 +428,7 @@ impl App {
         graph.max_lanes = config.graph.max_lanes;
         graph.dates = config.graph.dates;
         graph.lanes = config.graph.lanes;
+        graph.order = config.graph.order;
         let mut status = StatusPane::new(repo.name());
         status.set_tree(config.status.tree);
         if config.graph.filter_to_cwd
@@ -1735,8 +1737,9 @@ impl App {
         let repo = self.repo.clone();
         let scope = self.graph.scope;
         let filter = self.graph.log_filter();
+        let order = self.graph.order;
         self.ctx
-            .spawn_streaming(move |ctx| loaders::load_graph(repo, scope, None, filter, load, limit, None, ctx));
+            .spawn_streaming(move |ctx| loaders::load_graph(repo, scope, None, filter, order, load, limit, None, ctx));
     }
 
     /// Loads up to the raised limit: only the commits after those shown
@@ -1751,9 +1754,10 @@ impl App {
         let repo = self.repo.clone();
         let scope = self.graph.scope;
         let filter = self.graph.log_filter();
+        let order = self.graph.order;
         let from = Some(loaders::Continue { skip, tips });
         self.ctx
-            .spawn_streaming(move |ctx| loaders::load_graph(repo, scope, None, filter, load, limit, from, ctx));
+            .spawn_streaming(move |ctx| loaders::load_graph(repo, scope, None, filter, order, load, limit, from, ctx));
     }
 
     fn spawn_history(&mut self, history: HistoryLoad) {
@@ -1764,10 +1768,11 @@ impl App {
         let scope = self.graph.scope;
         let filter = self.graph.log_filter();
         let ctx = self.ctx.clone();
+        let order = self.graph.order;
         let HistoryLoad { load, focus, limit } = history.clone();
-        let done = self
-            .ctx
-            .spawn_watched(move || loaders::load_graph(repo, scope, Some(focus), filter, load, limit, None, &ctx));
+        let done = self.ctx.spawn_watched(move || {
+            loaders::load_graph(repo, scope, Some(focus), filter, order, load, limit, None, &ctx)
+        });
         self.history_job.started(history, done);
     }
 
@@ -1858,6 +1863,24 @@ impl App {
             None => self.notice = Some(format!("status as a {view}")),
             Some(Ok(path)) => self.notice = Some(format!("status as a {view}, saved to {}", path.display())),
             Some(Err(e)) => self.error = Some(format!("couldn't save the status view to {e}")),
+        }
+    }
+
+    /// `O` in the graph: lists the commits in topological or date order,
+    /// reloads them and saves the choice as `graph.order` in config.toml.
+    fn toggle_graph_order(&mut self) {
+        let order = self.graph.order.toggled();
+        self.graph.order = order;
+        self.config.graph.order = order;
+        self.load_graph();
+        let view = match order {
+            LogOrder::Topo => "topological order",
+            LogOrder::Date => "date order",
+        };
+        match self.save_setting("graph", "order", &format!("\"{}\"", order.key())) {
+            None => self.notice = Some(format!("graph in {view}")),
+            Some(Ok(path)) => self.notice = Some(format!("graph in {view}, saved to {}", path.display())),
+            Some(Err(e)) => self.error = Some(format!("couldn't save the graph order to {e}")),
         }
     }
 
@@ -3224,6 +3247,7 @@ impl App {
                 self.open_staging()
             }
             Command::ToggleTree if self.focus == PaneId::Status => self.toggle_status_tree(),
+            Command::ToggleOrder if self.focus == PaneId::Graph => self.toggle_graph_order(),
             // esc in a view opened on top of another goes back to it.
             Command::CloseDetails if self.focus == PaneId::Details && !self.back.is_empty() => self.go_back(),
             Command::Blame if self.focus == PaneId::Status => self.blame_status_file(),

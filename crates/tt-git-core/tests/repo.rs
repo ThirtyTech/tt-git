@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use tt_git_core::{
-    BranchHistory, FileState, FilteredLog, GitCli, GitError, Head, LogFilter, LogScope, Oid, Recency, RefKind, Repo,
-    SearchIn, message_prefixes,
+    BranchHistory, FileState, FilteredLog, GitCli, GitError, Head, LogFilter, LogOrder, LogScope, Oid, Recency,
+    RefKind, Repo, SearchIn, message_prefixes,
 };
 use tt_git_testkit::{BASE_TIME, Sandbox};
 
@@ -100,7 +100,7 @@ fn loads_commits_in_topo_order() {
     // Streaming from an offset continues where a smaller limit stopped.
     for (skip, limit) in [(2, 4), (2, 100), (0, 3), (5, 100), (4, 2)] {
         let mut rest = Vec::new();
-        repo.stream_commits_from(&LogScope::All, skip, limit, |c| {
+        repo.stream_commits_from(&LogScope::All, LogOrder::Topo, skip, limit, |c| {
             rest.push(c.oid.to_string());
             true
         })
@@ -108,6 +108,49 @@ fn loads_commits_in_topo_order() {
         let want: Vec<String> = ids.iter().take(limit).skip(skip).cloned().collect();
         assert_eq!(rest, want, "skip {skip}, limit {limit}");
     }
+}
+
+#[test]
+fn date_order_interleaves_branches_by_commit_date() {
+    // A side branch's one commit, older than both of main's, merged last.
+    let sb = Sandbox::new();
+    sb.commit("base");
+    sb.checkout_new("side");
+    sb.commit("s1");
+    sb.checkout("main");
+    sb.commit("m1");
+    sb.commit("m2");
+    sb.merge("side");
+    let repo = open(&sb);
+    let subjects = |order: LogOrder| -> Vec<String> {
+        let mut out = Vec::new();
+        repo.stream_commits_from(&LogScope::All, order, 0, 100, |c| {
+            if !c.is_merge() {
+                out.push(c.summary.to_string());
+            }
+            true
+        })
+        .unwrap();
+        out
+    };
+    // Topological order lists the merged-in commit right under the merge.
+    assert_eq!(subjects(LogOrder::Topo), ["s1", "m2", "m1", "base"]);
+    assert_eq!(subjects(LogOrder::Date), ["m2", "m1", "s1", "base"]);
+
+    let filter = LogFilter {
+        path: Some(".".into()),
+        ..LogFilter::default()
+    };
+    let filtered = |order: LogOrder| -> Vec<String> {
+        let log = repo.filtered_log(&LogScope::All, &filter, order, 100).unwrap();
+        log.commits
+            .iter()
+            .filter(|c| !c.is_merge())
+            .map(|c| c.summary.to_string())
+            .collect()
+    };
+    assert_eq!(filtered(LogOrder::Date), ["m2", "m1", "s1", "base"]);
+    assert_eq!(filtered(LogOrder::Topo), ["s1", "m2", "m1", "base"]);
 }
 
 #[test]
@@ -1127,7 +1170,9 @@ fn hidden_merges_draw_merged_work_in_the_line_it_landed_in() {
     let repo = open(&sb);
     assert!(!no_merges().is_empty());
 
-    let log = repo.filtered_log(&LogScope::All, &no_merges(), 100).unwrap();
+    let log = repo
+        .filtered_log(&LogScope::All, &no_merges(), LogOrder::Topo, 100)
+        .unwrap();
     let line = |names: &[&str]| -> Vec<(String, Vec<String>)> {
         names
             .windows(2)
@@ -1179,7 +1224,9 @@ fn hidden_merges_of_the_base_into_a_branch_draw_nothing() {
     let landed = sb.merge("feat");
     let repo = open(&sb);
 
-    let log = repo.filtered_log(&LogScope::All, &no_merges(), 100).unwrap();
+    let log = repo
+        .filtered_log(&LogScope::All, &no_merges(), LogOrder::Topo, 100)
+        .unwrap();
     let listed = |oid: &str| log.commits.iter().any(|c| c.oid == oid);
     assert!(!listed(&landed), "main points at it, but it's still left out");
     assert!(!listed(&sync), "so is the one synced points at");
@@ -1227,7 +1274,9 @@ fn hidden_merges_always_draw_lines_down_the_list() {
     sb.commit_file("a.txt", "9\n", "top");
     let repo = open(&sb);
 
-    let log = repo.filtered_log(&LogScope::All, &no_merges(), 100).unwrap();
+    let log = repo
+        .filtered_log(&LogScope::All, &no_merges(), LogOrder::Topo, 100)
+        .unwrap();
     // Asserts every line goes down.
     let rows = drawn_rows(&log);
     assert_eq!(rows.len(), 13, "every commit but the merges: {rows:#?}");
@@ -1258,7 +1307,9 @@ fn hidden_merges_with_no_base_branch_follow_head() {
     sb.git(&["branch", "-q", "-D", "main", "feat", "fix"]);
     let repo = open(&sb);
 
-    let log = repo.filtered_log(&LogScope::All, &no_merges(), 100).unwrap();
+    let log = repo
+        .filtered_log(&LogScope::All, &no_merges(), LogOrder::Topo, 100)
+        .unwrap();
     let rows = drawn_rows(&log);
     let lines_into = |name: &str| rows.iter().filter(|(_, ps)| ps.iter().any(|p| p == name)).count();
     assert!(

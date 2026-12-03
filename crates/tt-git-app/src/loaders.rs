@@ -3,7 +3,8 @@
 use tt_git_core::patch::FileDiff;
 use tt_git_core::update;
 use tt_git_core::{
-    BaseBranches, BranchEntry, CommitFile, Drawn, GitError, GitRef, LogFilter, LogScope, Recency, RemoteConfig, Repo,
+    BaseBranches, BranchEntry, CommitFile, Drawn, GitError, GitRef, LogFilter, LogOrder, LogScope, Recency,
+    RemoteConfig, Repo,
 };
 
 use crate::action::{Action, RefsSnapshot};
@@ -211,7 +212,8 @@ pub struct Continue {
 /// (ignored with a `focus`) also loads in one go, since parents it leaves
 /// out are only known at the end. Streaming stops early (killing git) once
 /// `load` is superseded, since its batches would be dropped. Without a
-/// `focus`, the load first records on `load` what it walks from.
+/// `focus`, the load first records on `load` what it walks from. Commits
+/// are listed in `order` (a `focus` keeps its first-parent line in order).
 ///
 /// With `from` (whole graph, no filter), streams only the commits after
 /// those already shown if it still walks from the same tips; otherwise it
@@ -222,6 +224,7 @@ pub fn load_graph(
     scope: GraphScope,
     focus: Option<BranchFocus>,
     filter: LogFilter,
+    order: LogOrder,
     load: LoadToken,
     limit: usize,
     from: Option<Continue>,
@@ -255,7 +258,7 @@ pub fn load_graph(
         GraphScope::All => LogScope::All,
         GraphScope::Current => LogScope::Head { upstream },
     };
-    let result = log_graph(&repo, &scope, &filter, &load, skip, limit, ctx);
+    let result = log_graph(&repo, &scope, &filter, order, &load, skip, limit, ctx);
     if matches!(result, Action::GraphFailed { .. }) {
         // So the next refs change tries again.
         load.set_tips(None);
@@ -265,10 +268,12 @@ pub fn load_graph(
 
 /// The rest of [`load_graph`] for a whole-graph `scope`, leaving out the
 /// first `skip` commits (only without a `filter`).
+#[allow(clippy::too_many_arguments)]
 fn log_graph(
     repo: &Repo,
     scope: &LogScope,
     filter: &LogFilter,
+    order: LogOrder,
     load: &LoadToken,
     skip: usize,
     limit: usize,
@@ -276,7 +281,7 @@ fn log_graph(
 ) -> Action {
     let generation = load.generation();
     if !filter.is_empty() {
-        return match repo.filtered_log(scope, filter, limit) {
+        return match repo.filtered_log(scope, filter, order, limit) {
             Ok(log) => Action::GraphBatch {
                 generation,
                 commits: log.commits,
@@ -290,7 +295,7 @@ fn log_graph(
         };
     }
     let mut batch = Vec::with_capacity(GRAPH_BATCH);
-    let result = repo.stream_commits_from(scope, skip, limit, |commit| {
+    let result = repo.stream_commits_from(scope, order, skip, limit, |commit| {
         if !load.is_current() {
             return false;
         }

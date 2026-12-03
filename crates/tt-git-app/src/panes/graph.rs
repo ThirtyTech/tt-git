@@ -3,7 +3,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tt_git_core::time::SharedClock;
-use tt_git_core::{BranchHistory, CheckoutPlan, Commit, Drawn, GitRef, Head, LogFilter, Oid, RefKind, Worktree};
+use tt_git_core::{
+    BranchHistory, CheckoutPlan, Commit, Drawn, GitRef, Head, LogFilter, LogOrder, Oid, RefKind, Worktree,
+};
 use tt_git_graph::{GraphBuilder, NodeId, Rows};
 
 use super::DrawnDates;
@@ -155,6 +157,8 @@ pub struct GraphPane {
     pub dates: DateStyle,
     /// Draws the branch lanes left of each commit.
     pub lanes: bool,
+    /// The order the commits are listed in.
+    pub order: LogOrder,
     /// Lists merge commits; hiding them draws what each one merged in the
     /// line it was merged into (see [`LogFilter::no_merges`]).
     pub merges: bool,
@@ -207,6 +211,7 @@ impl GraphPane {
             max_lanes: 16,
             dates: DateStyle::Relative,
             lanes: true,
+            order: LogOrder::Topo,
             merges: true,
             limit: usize::MAX,
             clock,
@@ -769,6 +774,10 @@ impl GraphPane {
         if self.hides_merges() {
             t.push_str(" · no merges");
         }
+        // A branch's own history is its first-parent line either way.
+        if self.order == LogOrder::Date && self.focus.is_none() {
+            t.push_str(" · by date");
+        }
         t.push(']');
         if !self.commits.is_empty() {
             t.push_str(&format!(" {}/{}", self.cursor.selected + 1, self.commits.len()));
@@ -991,6 +1000,7 @@ impl Component for GraphPane {
             Command::ToggleScope,
             Command::ToggleDates,
             Command::ToggleLanes,
+            Command::ToggleOrder,
             Command::Checkout,
             Command::NewBranch,
             Command::NewTag,
