@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 
 # No ratatui or crossterm: drawing and terminal input belong to the front
 # ends (tests/front_end_free.rs checks).
