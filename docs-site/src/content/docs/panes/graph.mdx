@@ -82,6 +82,24 @@ their order stay the same; only the drawing goes.
 To start with the lanes hidden, set `lanes = false` under `[graph]` in the
 [configuration file](/configuration/).
 
+### Commit order
+
+The graph lists commits in topological order: each branch's commits stay together, and the
+commits a merge brought in sit right under it. So a branch's older commit can appear above
+newer commits on the line it was merged into, though `git log --date-order` would put it
+below them.
+
+Press <kbd>O</kbd> to list the commits by commit date instead. The commits of branches worked
+on at the same time are then interleaved, and the title says `by date`, as in
+`Graph [all · by date]`. The lanes still connect every commit to its parents, but parallel
+branches keep their lanes open for longer. Press <kbd>O</kbd> again to go back to topological
+order.
+
+Either way, tt-git saves the choice as `order` under `[graph]` in your
+[configuration file](/configuration/), so the graph opens in that order next time. The notice
+says where it was saved. A focused branch's history is its first-parent line, which reads the
+same in both orders.
+
 ### Hiding merge commits
 
 Press <kbd>m</kbd> to hide merge commits, so the graph shows the commits that made changes.
@@ -430,6 +448,7 @@ See [How tt-git uses git](/reference/how-it-works/#graph) for the details, and
 | <kbd>a</kbd> | All branches ↔ current branch |
 | <kbd>t</kbd> | Dates as age ↔ local date and time (also in [blame](/panes/blame/#dates)) |
 | <kbd>L</kbd> | Hide / show the lanes |
+| <kbd>O</kbd> | Topological order ↔ by date (saved) |
 | <kbd>m</kbd> | Hide / show merge commits |
 | <kbd>f</kbd> | Filter by author or file |
 | <kbd>/</kbd> | Filter by a regex on the commit subject, the whole message or the diff (<kbd>tab</kbd> in the prompt: next preset; <kbd>ctrl+t</kbd>: what to search) |

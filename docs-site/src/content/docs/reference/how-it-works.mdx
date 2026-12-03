@@ -36,7 +36,10 @@ speed](/reference/performance/).
 
 ### The log
 
-The graph is `git log --topo-order` of every ref, newest first. In **all**
+The graph is `git log --topo-order` of every ref, newest first, or
+`git log --date-order` with `order = "date"` under `[graph]` (<kbd>O</kbd>
+in the graph). Both list every commit before its parents, which is all the
+lane layout needs. In **all**
 mode that's `--exclude=refs/stash --all`. `--all` is used rather than `HEAD`
 because it still works on a detached HEAD and doesn't fail on an unborn
 branch. In **current** mode it's `HEAD` plus its upstream, found with
@@ -120,8 +123,9 @@ The filtered log adds:
   `--fixed-strings` with the author filter, so tt-git matches the regex
   against each commit's subject itself. git then lists the scope without
   `--max-count`, and tt-git stops it once `max_commits` commits have
-  matched. `--topo-order` already makes git walk the whole history before
-  the first commit comes out, so this costs about the same.
+  matched. `--topo-order` and `--date-order` already make git walk the
+  whole history before the first commit comes out, so this costs about the
+  same.
 - for a message on the whole message, `%B` (the raw message) added to the
   log's format. tt-git matches the regex against it the same way, with
   `^` and `$` at each line.

@@ -23,6 +23,7 @@ max_lanes = 16                  # lanes drawn before collapsing into …
 current_includes_upstream = true  # current-branch mode also shows HEAD's upstream
 dates = "relative"              # graph and blame dates: "relative" (3h, 2d) or "clock" (2026-10-17 01:30 PM, local time)
 lanes = true                    # draw the lanes at startup; L in the graph toggles them
+order = "topo"                  # "topo" (each branch's commits together) or "date" (by commit date); O toggles it and saves it here
 filter_to_cwd = false           # started in a subfolder, show only its commits and Status files (. toggles; --filter-to-cwd / --no-filter-to-cwd override)
 # message_presets = ["^feat", "^fix"]  # regexes tab steps through in the / message filter; unset, the repo's 8 most used subject prefixes
 
@@ -266,7 +267,7 @@ Write keys as `q`, `Q`, `shift+q`, `ctrl+c`, `alt+enter`, `shift+tab`,
 | `move_up`, `move_down`, `page_up`, `page_down`, `top`, `bottom` | `k`/`↑`, `j`/`↓`, `ctrl+u`, `ctrl+d`, `g`, `G` | global |
 | `refresh`, `push`, `pull` | `ctrl+r`, `P`, `p` | global |
 | `undo` | `z` | global |
-| `toggle_scope`, `toggle_dates`, `toggle_lanes`, `toggle_merges`, `checkout`, `filter`, `new_branch`, `new_tag`, `merge`, `rebase`, `cherry_pick`, `revert`, `reset`, `select_range`, `agent` | `a`, `t`, `L`, `m`, `o`, `f`, `n`, `T`, `M`, `r`, `C`, `R`, `X`, `v`, `A` | graph |
+| `toggle_scope`, `toggle_dates`, `toggle_lanes`, `toggle_order`, `toggle_merges`, `checkout`, `filter`, `new_branch`, `new_tag`, `merge`, `rebase`, `cherry_pick`, `revert`, `reset`, `select_range`, `agent` | `a`, `t`, `L`, `O`, `m`, `o`, `f`, `n`, `T`, `M`, `r`, `C`, `R`, `X`, `v`, `A` | graph |
 | `filter_message` | `/` | graph |
 | `filter_folder` | `.` | graph, status |
 | `checkout`, `new_branch`, `new_tag`, `delete_branch`, `rename_branch`, `fetch`, `prune_gone`, `fast_forward`, `filter`, `merge`, `rebase`, `reset` | `enter`/`space`, `n`, `T`, `d`, `R`, `f`, `D`, `F`, `/`, `M`, `r`, `X` | branches |
