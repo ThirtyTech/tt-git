@@ -12,7 +12,7 @@ use crate::panes::DateStyle;
 use tt_git_core::LogOrder;
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Config {
     /// Refresh automatically when files or refs change on disk.
     pub watch: bool,
@@ -34,10 +34,52 @@ pub struct Config {
     pub agent: AgentConfig,
     pub ui: UiConfig,
     pub fetch: FetchConfig,
+    /// Keys in the files that no setting reads, such as one a newer tt-git
+    /// saved. They're ignored, so an older tt-git still starts; the app
+    /// says which at startup.
+    #[serde(skip)]
+    pub unknown_keys: Vec<UnknownKey>,
+}
+
+/// A key in a config file that no setting reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownKey {
+    /// Its dotted path, such as `graph.order`.
+    pub key: String,
+    /// The file it's in; `None` for text parsed on its own.
+    pub file: Option<PathBuf>,
+}
+
+/// What the app says at startup when the config has keys no setting reads.
+pub fn unknown_keys_notice(keys: &[UnknownKey]) -> Option<String> {
+    // The same key can be in more than one file.
+    let mut names: Vec<&str> = Vec::new();
+    for key in keys {
+        if !names.contains(&key.key.as_str()) {
+            names.push(&key.key);
+        }
+    }
+    if names.is_empty() {
+        return None;
+    }
+    let noun = if names.len() == 1 { "setting" } else { "settings" };
+    Some(format!(
+        "config: ignored unknown {noun} {} (from a newer tt-git, or a typo?)",
+        names.join(", ")
+    ))
+}
+
+impl std::fmt::Display for UnknownKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.file {
+            Some(file) => write!(f, "{} in {}", self.key, file.display()),
+            None => f.write_str(&self.key),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct StatusConfig {
     /// List the changed files as a folder tree at startup (`` ` `` toggles
     /// it and saves the choice here).
@@ -45,7 +87,7 @@ pub struct StatusConfig {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct BranchesConfig {
     /// Unmerged branches whose name contains any of these are hidden.
     pub unmerged_exclude: Vec<String>,
@@ -68,7 +110,7 @@ impl Default for BranchesConfig {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct PluginsConfig {
     /// Keys that leave (and, for overlays/popups, close) a plugin pane.
     pub pane_release_keys: Vec<String>,
@@ -100,13 +142,14 @@ impl Default for Config {
             agent: AgentConfig::default(),
             ui: UiConfig::default(),
             fetch: FetchConfig::default(),
+            unknown_keys: Vec::new(),
         }
     }
 }
 
 /// Fetching on its own while a repository is open.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct FetchConfig {
     /// Minutes between the fetches of every remote tt-git makes in the
     /// background (`git fetch --all --prune`); `0` turns them off.
@@ -134,7 +177,7 @@ impl Default for FetchConfig {
 
 /// The desktop app's own settings. The TUI ignores them.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct UiConfig {
     /// How big everything is drawn, in percent: text, spacing and widgets
     /// together, as a browser zooms. Zooming in the app saves it here.
@@ -203,7 +246,7 @@ impl UiConfig {
 /// Each alert's own switch (`[ui.alerts]`), all on by default. None of them
 /// shows anything unless `[ui] notifications` is on too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct AlertsConfig {
     /// New commits on remote-tracking branches, from a fetch or pull.
     pub remote_commits: bool,
@@ -377,7 +420,7 @@ pub fn step_zoom(percent: u16, step: ZoomStep) -> u16 {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct GraphConfig {
     /// Commits loaded at a time; scrolling near the end loads this many more.
     pub max_commits: usize,
@@ -430,10 +473,16 @@ impl Config {
     /// Loads `path`, or returns the defaults when it does not exist.
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         match std::fs::read_to_string(path) {
-            Ok(text) => Self::parse(&text).map_err(|source| ConfigError::Parse {
-                path: path.display().to_string(),
-                source,
-            }),
+            Ok(text) => {
+                let mut config = Self::parse(&text).map_err(|source| ConfigError::Parse {
+                    path: path.display().to_string(),
+                    source,
+                })?;
+                for unknown in &mut config.unknown_keys {
+                    unknown.file = Some(path.to_path_buf());
+                }
+                Ok(config)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(source) => Err(ConfigError::Read {
                 path: path.display().to_string(),
@@ -442,8 +491,14 @@ impl Config {
         }
     }
 
+    /// `text` as a config. Keys no setting reads are ignored and listed in
+    /// [`unknown_keys`](Self::unknown_keys), without a file.
     pub fn parse(text: &str) -> Result<Self, toml::de::Error> {
-        toml::from_str(text)
+        let mut keys = Vec::new();
+        let mut config: Self =
+            serde_ignored::deserialize(toml::Deserializer::parse(text)?, |path| keys.push(path.to_string()))?;
+        config.unknown_keys = keys.into_iter().map(|key| UnknownKey { key, file: None }).collect();
+        Ok(config)
     }
 
     pub fn keymap(&self) -> Result<Keymap, KeymapError> {
@@ -474,22 +529,27 @@ pub fn layer_paths(global: &Path, root: &Path, common_dir: &Path) -> [PathBuf; 3
 pub struct GlobalConfig {
     path: PathBuf,
     table: toml::Table,
+    /// The global file's keys that no setting reads.
+    unknown_keys: Vec<UnknownKey>,
 }
 
 impl GlobalConfig {
     /// Reads `path`; a missing file is the defaults.
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
-        let table = read_layer(path)?.unwrap_or_default();
+        let (table, unknown_keys) = read_layer(path)?.unwrap_or_default();
         Ok(Self {
             path: path.to_path_buf(),
             table,
+            unknown_keys,
         })
     }
 
     /// The global file's settings on their own, for what applies to the
     /// whole app rather than one repository (the desktop app's `[ui]`).
     pub fn config(&self) -> Result<Config, ConfigError> {
-        to_config(&self.path, self.table.clone())
+        let mut config = to_config(&self.path, self.table.clone())?;
+        config.unknown_keys = self.unknown_keys.clone();
+        Ok(config)
     }
 
     /// The config for the repository at `root` with git directory
@@ -499,21 +559,26 @@ impl GlobalConfig {
     pub fn for_repo(&self, root: &Path, common_dir: &Path) -> Result<Config, ConfigError> {
         let [_, shared, local] = layer_paths(&self.path, root, common_dir);
         let mut table = self.table.clone();
+        let mut unknown_keys = self.unknown_keys.clone();
         // A merged config that doesn't load is blamed on the last file in it.
         let mut last = &self.path;
         for path in [&shared, &local] {
-            if let Some(layer) = read_layer(path)? {
+            if let Some((layer, unknown)) = read_layer(path)? {
                 last = path;
                 merge(&mut table, layer, true);
+                unknown_keys.extend(unknown);
             }
         }
-        to_config(last, table)
+        let mut config = to_config(last, table)?;
+        config.unknown_keys = unknown_keys;
+        Ok(config)
     }
 }
 
 /// `path` parsed as a table, checked on its own so a mistake is reported
-/// against the file it's in; `None` when it doesn't exist.
-fn read_layer(path: &Path) -> Result<Option<toml::Table>, ConfigError> {
+/// against the file it's in, with the keys in it no setting reads; `None`
+/// when it doesn't exist.
+fn read_layer(path: &Path) -> Result<Option<(toml::Table, Vec<UnknownKey>)>, ConfigError> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -529,10 +594,11 @@ fn read_layer(path: &Path) -> Result<Option<toml::Table>, ConfigError> {
         source,
     };
     let table: toml::Table = toml::from_str(&text).map_err(parse_error)?;
-    toml::Value::Table(table.clone())
-        .try_into::<Config>()
-        .map_err(parse_error)?;
-    Ok(Some(table))
+    let mut unknown = Config::parse(&text).map_err(parse_error)?.unknown_keys;
+    for key in &mut unknown {
+        key.file = Some(path.to_path_buf());
+    }
+    Ok(Some((table, unknown)))
 }
 
 /// `table` as a [`Config`]; errors are reported against `path`.
@@ -835,9 +901,48 @@ mod tests {
         let (dir, global) = layers(None, Some("[graph]\nmax_lanes = \"many\"\n"), None);
         let err = for_repo(&dir, &global).unwrap_err().to_string();
         assert!(err.contains(SHARED_FILE), "{err}");
-        let (dir, global) = layers(None, None, Some("nope = 1\n"));
+        let (dir, global) = layers(None, None, Some("mouse = \"nope\"\n"));
         let err = for_repo(&dir, &global).unwrap_err().to_string();
-        assert!(err.contains(LOCAL_FILE) && err.contains("nope"), "{err}");
+        assert!(err.contains(LOCAL_FILE) && err.contains("mouse"), "{err}");
+    }
+
+    #[test]
+    fn unknown_keys_are_ignored_and_listed() {
+        // As a newer tt-git saves a setting this one doesn't have.
+        let cfg = Config::parse("[graph]\nlanes = false\nfuture = \"x\"\n[ui.alerts]\nfoo = true\n").unwrap();
+        assert!(!cfg.graph.lanes, "the keys it knows still load");
+        let keys: Vec<_> = cfg.unknown_keys.iter().map(|k| k.key.as_str()).collect();
+        assert_eq!(keys, ["graph.future", "ui.alerts.foo"]);
+        assert!(Config::parse("mouse = false\n").unwrap().unknown_keys.is_empty());
+    }
+
+    #[test]
+    fn unknown_keys_name_their_file() {
+        let (dir, global) = layers(Some("nope = 1\n"), None, Some("[graph]\nnope = 2\n"));
+        let keys = for_repo(&dir, &global).unwrap().unknown_keys;
+        assert_eq!(keys.len(), 2, "{keys:?}");
+        assert_eq!(keys[0].key, "nope");
+        assert_eq!(keys[0].file.as_deref(), Some(dir.path().join("config.toml").as_path()));
+        assert_eq!(keys[1].key, "graph.nope");
+        assert!(keys[1].to_string().ends_with(LOCAL_FILE), "{}", keys[1]);
+        assert_eq!(global.config().unwrap().unknown_keys.len(), 1);
+    }
+
+    #[test]
+    fn unknown_keys_notice_names_each_once() {
+        assert_eq!(unknown_keys_notice(&[]), None);
+        let key = |key: &str, file: &str| UnknownKey {
+            key: key.into(),
+            file: Some(file.into()),
+        };
+        assert_eq!(
+            unknown_keys_notice(&[key("graph.order", "a")]).unwrap(),
+            "config: ignored unknown setting graph.order (from a newer tt-git, or a typo?)"
+        );
+        assert_eq!(
+            unknown_keys_notice(&[key("x", "a"), key("y", "a"), key("x", "b")]).unwrap(),
+            "config: ignored unknown settings x, y (from a newer tt-git, or a typo?)"
+        );
     }
 
     #[test]
@@ -914,7 +1019,6 @@ zoom = 900
         assert!(!ui.alerts_on(Alert::LocalCommits));
         assert!(!ui.alerts_on(Alert::Conflicts));
         assert!(ui.alerts_on(Alert::RemoteCommits));
-        assert!(Config::parse("[ui.alerts]\nfoo = true\n").is_err());
     }
 
     #[test]

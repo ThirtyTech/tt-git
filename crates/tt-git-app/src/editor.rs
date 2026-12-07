@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 /// The `[editor]` table.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct EditorConfig {
     /// The editor command. `{file}` and `{line}` in it make it a template.
     pub command: Option<String>,

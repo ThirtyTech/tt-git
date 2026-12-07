@@ -14,7 +14,7 @@ use crate::editor::split_command;
 
 /// The `[agent]` table.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct AgentConfig {
     /// The agent command. `{prompt}` or `{prompt_file}` in it make it a
     /// template; without them the prompt is the last argument.
@@ -55,7 +55,6 @@ pub enum AgentPlacement {
 
 /// A ready-made request, offered with `tab` in the agent dialog.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct AgentAction {
     pub name: String,
     #[serde(default)]

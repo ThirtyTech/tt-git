@@ -14,6 +14,7 @@ notify-debouncer-mini = "0.7.0"
 portable-pty = "0.9.0"
 regex.workspace = true
 serde.workspace = true
+serde_ignored = "0.1"
 serde_json.workspace = true
 syntect.workspace = true
 thiserror.workspace = true

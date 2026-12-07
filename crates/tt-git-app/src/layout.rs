@@ -32,7 +32,6 @@ pub enum Split {
 
 /// One node of the layout tree as written in the config.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Node {
     #[serde(default)]
     pub pane: Option<PaneId>,

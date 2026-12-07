@@ -595,7 +595,6 @@ pub enum CustomKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct CustomBinding {
     pub key: String,
     #[serde(rename = "type")]

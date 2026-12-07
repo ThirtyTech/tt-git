@@ -437,6 +437,10 @@ impl App {
             graph.filter.path = Some(folder.to_string());
             status.set_folder(Some(folder.to_string()));
         }
+        for key in &config.unknown_keys {
+            tracing::warn!("config: ignoring unknown key {key}");
+        }
+        let notice = crate::config::unknown_keys_notice(&config.unknown_keys);
         let app = Self {
             ctx: Ctx::new(tx),
             graph_limit: config.graph.max_commits.max(1),
@@ -502,7 +506,7 @@ impl App {
             help_tab: HelpTab::Keys,
             error: None,
             error_select: None,
-            notice: None,
+            notice,
             plugin_notice: None,
             clipboard: None,
             tips: None,
