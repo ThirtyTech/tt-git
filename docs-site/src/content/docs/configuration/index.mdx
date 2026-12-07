@@ -30,9 +30,13 @@ If the file doesn't exist, tt-git uses the defaults. The same directory also
 holds `plugins.json` and plugin config folders; see
 [Plugins overview](/plugins/).
 
-<Aside type="tip" title="Typos are errors">
-Unknown keys are reported as errors when tt-git starts, so a misspelled
-setting never fails silently.
+<Aside type="tip" title="Unknown keys are ignored">
+A key tt-git doesn't know is ignored, and the help bar names it when tt-git
+starts: *config: ignored unknown setting graph.order (from a newer tt-git, or
+a typo?)*. The log names the file it's in. That way an older tt-git still
+starts with a config a newer one saved settings to. A value of the wrong
+type, or an unknown command under `[keys]`, is still an error, and tt-git
+won't start until you fix it.
 </Aside>
 
 ## Settings

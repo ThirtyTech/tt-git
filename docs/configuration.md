@@ -8,7 +8,9 @@ tt-git reads `config.toml` from the first of these locations that is set:
 - `%APPDATA%\tt-git` on Windows
 
 You can also pass a file with `--config FILE`. Every setting is optional.
-Unknown keys are reported as errors, so typos don't go unnoticed.
+A key tt-git doesn't know, such as a typo or a setting a newer tt-git saved,
+is ignored, and the help bar names it when tt-git starts (the log does too).
+A value of the wrong type, or an unknown command under `[keys]`, is an error.
 
 ```toml
 watch = true        # refresh when files or refs change outside tt-git
