@@ -318,14 +318,18 @@ impl Repo {
         self.main_root().join(WORKTREE_DIR).join(name)
     }
 
-    /// Every working tree of the repository, the main one first, with the
-    /// one this repo was opened in marked [`current`](Worktree::current).
+    /// Every working tree of the repository, the main one first and the
+    /// linked ones newest first, with the one this repo was opened in marked
+    /// [`current`](Worktree::current).
     pub fn worktrees(&self) -> Result<Vec<Worktree>> {
         let out = self.git.run(&["worktree", "list", "--porcelain"])?;
         let mut worktrees = parse::parse_worktrees(&out.stdout);
         for wt in &mut worktrees {
             wt.current = same_path(&wt.path, &self.root);
         }
+        // Git lists linked worktrees by their admin folder's name.
+        let linked = worktrees.iter().position(|w| !w.main).unwrap_or(worktrees.len());
+        worktrees[linked..].sort_by_cached_key(|w| std::cmp::Reverse(worktree_created(&w.path)));
         Ok(worktrees)
     }
 
@@ -1682,6 +1686,14 @@ fn fingerprint_tree(out: &mut Vec<u8>, dir: &Path, rel: &Path) -> std::io::Resul
 }
 
 /// `dir`'s entries by name; none if it doesn't exist.
+/// When the worktree at `path` was made: the creation time of the `.git`
+/// file git writes into it, or its modification time where the filesystem
+/// keeps no creation time. `None` when it's gone, which sorts it last.
+fn worktree_created(path: &Path) -> Option<std::time::SystemTime> {
+    let meta = std::fs::metadata(path.join(".git")).ok()?;
+    meta.created().or_else(|_| meta.modified()).ok()
+}
+
 fn sorted_entries(dir: &Path) -> std::io::Result<Vec<std::fs::DirEntry>> {
     let mut entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries.collect::<std::io::Result<Vec<_>>>()?,

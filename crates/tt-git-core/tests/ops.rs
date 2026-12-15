@@ -820,6 +820,23 @@ fn lists_worktrees_and_their_changes() {
 }
 
 #[test]
+fn lists_linked_worktrees_newest_first_after_the_main_one() {
+    let sb = Sandbox::new();
+    sb.commit("base");
+    let repo = open(&sb);
+    // Made in an order that differs from their names, which is git's order.
+    for name in ["alpha", "zulu", "mike"] {
+        repo.create_worktree(name, "main").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
+    let wts = repo.worktrees().unwrap();
+    let branches: Vec<_> = wts.iter().map(|w| w.branch.as_deref().unwrap()).collect();
+    assert_eq!(branches, ["main", "mike", "zulu", "alpha"]);
+    assert!(wts[0].main);
+}
+
+#[test]
 fn remove_worktree_refuses_changes_until_forced() {
     let sb = Sandbox::new();
     sb.commit("base");
