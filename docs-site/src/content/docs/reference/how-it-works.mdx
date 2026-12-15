@@ -348,7 +348,10 @@ says it needs 2.35 instead of showing git's usage text.
 ### Worktrees
 
 The worktree list comes from `git worktree list --porcelain`, read with the
-other refs. Only while the Worktrees tab is showing, a background job runs
+other refs. Git lists linked worktrees by name; tt-git keeps the main one
+first and sorts the rest newest first, by the creation time of the `.git`
+file in each one's folder (its modification time where the filesystem keeps
+no creation time). Only while the Worktrees tab is showing, a background job runs
 `git status --porcelain=v2 -z --untracked-files=all` in each worktree to
 count its changed files, and `git rev-list --left-right --count
 <base>...<head>` to count the commits its HEAD has that the base branch
