@@ -188,6 +188,7 @@ command palette, which lists built-in commands and plugin actions.
 | worktrees tab | `enter` `space` | open the selected worktree in place of this one (tt-git starts over there) |
 | | `d` | remove it (asks first; asks again before `--force` if it has changes; never the main worktree or the one tt-git is in) |
 | | `n` / `c` | new branch in a new worktree from it / copy its absolute path |
+| | `M` | merge its branch (or its commit, if detached) into the current branch (asks first) |
 | details | `}` | show / hide the commit's changed files below the diff (`j`/`k` pick a file); fullscreen puts them on the left |
 | | `]` / `[` | next (older) / previous (newer) commit in the graph, or stash in the Stash tab; on a file's diff, the next / previous file |
 | | `o` | open the link in view with a plugin link handler |

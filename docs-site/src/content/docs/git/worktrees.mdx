@@ -219,6 +219,20 @@ branch on the Branches tab instead. git won't delete a branch a worktree has
 checked out, so tt-git asks to remove the worktree first and then deletes the
 branch ([more](/panes/branches/#delete)).
 
+## Merging a worktree's branch
+
+When the work in a worktree is done, select it on the Worktrees tab and press
+<kbd>M</kbd> to merge its branch into the branch checked out here, the same as
+[<kbd>M</kbd> on a branch](/git/merge-rebase/). tt-git asks first
+(**Merge side into the current branch?**), then runs
+`git merge --no-edit <branch>`. For a detached worktree it merges the
+worktree's commit instead. <kbd>M</kbd> on the worktree tt-git is running in
+does nothing but say that's the checked-out branch.
+
+The merge happens in the worktree you're in; the other worktree and its
+uncommitted changes aren't touched. Only what's committed on its branch is
+merged.
+
 ## A new worktree from the tab
 
 <kbd>n</kbd> on the Worktrees tab opens **New branch** already on its
@@ -234,6 +248,7 @@ On the Worktrees tab:
 | <kbd>enter</kbd> <kbd>space</kbd> | Open the worktree here, in place of this one |
 | <kbd>n</kbd> | New branch in a new worktree, from the selected one |
 | <kbd>d</kbd> | Remove the worktree (asks; asks again before `--force`) |
+| <kbd>M</kbd> | [Merge](#merging-a-worktrees-branch) its branch into the current branch |
 | <kbd>P</kbd> | Push the worktree's branch, as [<kbd>P</kbd> in the branches pane](/panes/branches/#pushing-a-branch) does |
 | <kbd>c</kbd> | Copy its absolute path |
 | <kbd>/</kbd> | Filter as you type |
