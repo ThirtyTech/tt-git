@@ -352,6 +352,55 @@ fn n_makes_a_new_worktree_from_the_selected_one() {
 }
 
 #[test]
+fn m_merges_the_worktrees_branch_after_asking() {
+    let sb = repo_with_worktrees();
+    let mut t = on_worktrees_tab(&sb);
+    // The worktree tt-git runs in is the current branch.
+    t.press("M");
+    assert!(t.app().modal().is_none());
+    let notice = t.app().notice().unwrap_or_default().to_string();
+    assert!(notice.contains("checked-out branch"), "{notice}");
+
+    select(&mut t, ".worktrees/side");
+    t.press("M");
+    let Some(Modal::Confirm { message, .. }) = t.app().modal() else {
+        panic!("no confirmation: {:?}", t.app().modal());
+    };
+    assert_eq!(message, "Merge side into the current branch?");
+    t.press("y");
+    assert!(t.app().error().is_none(), "{:?}", t.app().error());
+    assert_eq!(sb.rev_parse("main"), sb.rev_parse("side"), "main has side's commit");
+    assert_eq!(sb.current_branch(), "main");
+}
+
+#[test]
+fn m_on_a_detached_worktree_merges_its_commit() {
+    let sb = repo_with_worktrees();
+    let review = sb.path().join(".worktrees/review");
+    sb.git(&[
+        "-C",
+        review.to_str().unwrap(),
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "review work",
+    ]);
+    let head = sb.git(&["-C", review.to_str().unwrap(), "rev-parse", "HEAD"]);
+    let head = head.trim();
+    let mut t = on_worktrees_tab(&sb);
+    select(&mut t, ".worktrees/review");
+    t.press("M");
+    let Some(Modal::Confirm { message, .. }) = t.app().modal() else {
+        panic!("no confirmation: {:?}", t.app().modal());
+    };
+    assert_eq!(*message, format!("Merge {} into the current branch?", &head[..7]));
+    t.press("y");
+    assert!(t.app().error().is_none(), "{:?}", t.app().error());
+    assert_eq!(sb.rev_parse("main"), head);
+}
+
+#[test]
 fn filter_narrows_by_path() {
     let sb = repo_with_worktrees();
     let mut t = on_worktrees_tab(&sb);

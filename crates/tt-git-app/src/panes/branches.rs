@@ -885,6 +885,26 @@ r also deletes it on {remote} (`git push {remote} --delete refs/tags/{name}`)."
                 }
                 None => notify(format!("{name} has no commit to start from")),
             },
+            // Like `M` on a branch: the worktree's branch, or its commit
+            // when it's detached.
+            Command::Merge => {
+                let target = wt.branch.clone().or_else(|| wt.head.clone());
+                match target {
+                    _ if wt.current => notify("that's the checked-out branch".into()),
+                    Some(target) => {
+                        let shown = wt
+                            .branch
+                            .clone()
+                            .unwrap_or_else(|| target[..target.len().min(7)].to_string());
+                        ctx.emit(Action::OpenModal(Modal::confirm(
+                            "Merge",
+                            format!("Merge {shown} into the current branch?"),
+                            GitOp::Merge { target },
+                        )))
+                    }
+                    None => notify(format!("{name} has no commit to merge")),
+                }
+            }
             Command::PushTag => {
                 let entry = wt.branch.as_deref().and_then(|branch| {
                     self.entries
@@ -1338,6 +1358,7 @@ impl Component for BranchesPane {
                 Command::OpenWorktree,
                 Command::NewBranch,
                 Command::RemoveWorktree,
+                Command::Merge,
                 Command::PushTag,
                 Command::Copy,
                 Command::NextTab,
