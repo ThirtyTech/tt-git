@@ -82,6 +82,37 @@ their order stay the same; only the drawing goes.
 To start with the lanes hidden, set `lanes = false` under `[graph]` in the
 [configuration file](/configuration/).
 
+### The base branch's lane
+
+A branch that only adds commits on top of `main` hasn't forked from it yet: no commit has two
+children, so the graph draws one straight line through both. It forks once `main` gets a commit of
+its own.
+
+Press <kbd>B</kbd> to keep the first lane for the base branch instead. Commits ahead of it are
+then drawn beside it and join it at its tip, so you can see at a glance what isn't merged:
+
+```
+Off              On
+●  [topic]         ●  [topic]
+●                  ●
+●  [main]        ●─╯  [main]
+●                ●
+```
+
+The base branch is the one the [Branches](/panes/branches/) pane compares with, which you can pick
+there with <kbd>b</kbd>. If your local `main` has commits you haven't pushed, or `origin/main` has
+some you haven't pulled, those are in the lane too. The lane follows the base's first parents all
+the way down, always in the first column and the same color.
+
+- The first column is empty above the base's newest commit, unless a branch merged the base in.
+- When the graph shows only the current branch, the lane starts where your branch left the base.
+- A filter that leaves out the base's newest commit turns the lane off while it's on. So does
+  showing a single branch's history.
+
+tt-git saves the choice as `base_lane` under `[graph]` in your
+[configuration file](/configuration/), and the notice says where. Press <kbd>B</kbd> again to go
+back.
+
 ### Commit order
 
 The graph lists commits in topological order: each branch's commits stay together, and the
@@ -449,6 +480,7 @@ See [How tt-git uses git](/reference/how-it-works/#graph) for the details, and
 | <kbd>t</kbd> | Dates as age ↔ local date and time (also in [blame](/panes/blame/#dates)) |
 | <kbd>L</kbd> | Hide / show the lanes |
 | <kbd>O</kbd> | Topological order ↔ by date (saved) |
+| <kbd>B</kbd> | Keep the base branch in its own lane, or not (saved) |
 | <kbd>m</kbd> | Hide / show merge commits |
 | <kbd>f</kbd> | Filter by author or file |
 | <kbd>/</kbd> | Filter by a regex on the commit subject, the whole message or the diff (<kbd>tab</kbd> in the prompt: next preset; <kbd>ctrl+t</kbd>: what to search) |

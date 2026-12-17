@@ -64,6 +64,14 @@ other lines start and end.
 - Only `max_lanes` columns (default 16) are drawn and stored; anything wider
   collapses into `…`. Rows are packed at 2 bytes a column.
 
+With `base_lane = true` (<kbd>B</kbd> in the graph), the first column is
+reserved before the first commit is laid out, for the newest commit of the base
+branch. tt-git finds it with `git config --get tt-git.baseBranch` and
+`git for-each-ref`, then `git merge-base --is-ancestor` when the base's local
+and remote branches differ, to use the one that's ahead. In **current** mode
+it's `git merge-base <base> HEAD @{upstream}`. Nothing extra runs with the
+setting off.
+
 The layout only looks at the current lane state, never ahead, so rows are
 built while `git log` is still streaming.
 
