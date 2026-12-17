@@ -925,15 +925,7 @@ impl Repo {
         let setting = self.base_branch_setting();
         let mut args = vec!["rev-list".to_string(), "--first-parent".to_string()];
         match crate::branches::resolve_base(&refs, setting.as_deref()) {
-            Some(base) => {
-                let name = base.branch_name();
-                args.extend(
-                    refs.iter()
-                        .filter(|r| r.symref.is_none() && r.branch_name() == name)
-                        .filter(|r| matches!(r.kind, RefKind::LocalBranch | RefKind::RemoteBranch { .. }))
-                        .map(|r| r.full_name.clone()),
-                );
-            }
+            Some(base) => args.extend(same_branch(&refs, base).map(|r| r.full_name.clone())),
             None => {
                 if self.head()?.oid().is_none() {
                     return Ok(HashSet::new());
@@ -945,6 +937,42 @@ impl Repo {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let out = self.git.run(&args)?;
         Ok(out.stdout_str().lines().filter_map(|l| l.parse().ok()).collect())
+    }
+
+    /// The newest commit of the base branch's line that a log of `scope`
+    /// lists: where a graph that gives the base its own lane starts it.
+    /// `setting` is the picked base branch, as
+    /// [`base_branch_setting`](Self::base_branch_setting) gives it; without
+    /// one it's the detected base. When the base's local or remote branch
+    /// of the same name is ahead of it (commits not pushed, or not pulled),
+    /// that one's tip counts. `None` when there's no base, or HEAD shares no
+    /// history with it.
+    pub fn base_tip(&self, setting: Option<&str>, scope: &LogScope) -> Result<Option<Oid>> {
+        let refs = self.refs()?;
+        let Some(base) = crate::branches::resolve_base(&refs, setting) else {
+            return Ok(None);
+        };
+        let mut tip = base.target.as_str();
+        for other in same_branch(&refs, base) {
+            if other.target != tip && self.is_ancestor(tip, &other.target)? {
+                tip = &other.target;
+            }
+        }
+        let LogScope::Head { upstream } = scope else {
+            return Ok(tip.parse().ok());
+        };
+        if self.head()?.oid().is_none() {
+            return Ok(None);
+        }
+        // With several revisions after the first, the best commit the first
+        // shares with any of them.
+        let mut args = vec!["merge-base", tip, "HEAD"];
+        args.extend(upstream.as_deref());
+        match self.git.run(&args) {
+            Ok(out) => Ok(out.stdout_str().trim().parse().ok()),
+            Err(GitError::Failed { code, .. }) if code == "1" => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// Adds the revisions for `scope` to a log command line. `false` when
@@ -1412,6 +1440,14 @@ pub struct RemoteConfig {
     pub remotes: Vec<String>,
     /// As [`Repo::base_branch_setting`] gives it.
     pub base_branch: Option<String>,
+}
+
+/// `base` and the local and remote branches of the same name.
+fn same_branch<'a>(refs: &'a [GitRef], base: &'a GitRef) -> impl Iterator<Item = &'a GitRef> {
+    let name = base.branch_name();
+    refs.iter()
+        .filter(move |r| r.symref.is_none() && r.branch_name() == name)
+        .filter(|r| matches!(r.kind, RefKind::LocalBranch | RefKind::RemoteBranch { .. }))
 }
 
 /// A new empty directory under the system's temp directory, deleted with

@@ -436,6 +436,10 @@ pub struct GraphConfig {
     /// together) or `date` (by commit date). `O` toggles it and saves the
     /// choice here.
     pub order: LogOrder,
+    /// Keep the first lane for the base branch, so commits a branch adds on
+    /// top of it are drawn beside it. `B` toggles it and saves the choice
+    /// here.
+    pub base_lane: bool,
     /// Started in a subfolder of the repository, narrow the graph and
     /// Status to it at startup (`.` toggles it).
     pub filter_to_cwd: bool,
@@ -453,6 +457,7 @@ impl Default for GraphConfig {
             dates: DateStyle::Relative,
             lanes: true,
             order: LogOrder::Topo,
+            base_lane: false,
             filter_to_cwd: false,
             message_presets: None,
         }

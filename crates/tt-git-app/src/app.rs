@@ -429,6 +429,7 @@ impl App {
         graph.dates = config.graph.dates;
         graph.lanes = config.graph.lanes;
         graph.order = config.graph.order;
+        graph.base_lane = config.graph.base_lane;
         let mut status = StatusPane::new(repo.name());
         status.set_tree(config.status.tree);
         if config.graph.filter_to_cwd
@@ -1797,8 +1798,10 @@ impl App {
         }
         let repo = self.repo.clone();
         let scope = self.graph.scope;
+        let base_lane = self.graph.base_lane;
         let generation = self.graph.generation();
-        self.ctx.spawn(move || loaders::graph_tips(repo, scope, generation));
+        self.ctx
+            .spawn(move || loaders::graph_tips(repo, scope, base_lane, generation));
     }
 
     /// Opens the graph's filter panel and loads the authors and files it lists.
@@ -1885,6 +1888,26 @@ impl App {
             None => self.notice = Some(format!("graph in {view}")),
             Some(Ok(path)) => self.notice = Some(format!("graph in {view}, saved to {}", path.display())),
             Some(Err(e)) => self.error = Some(format!("couldn't save the graph order to {e}")),
+        }
+    }
+
+    /// `B` in the graph: keeps the first lane for the base branch, or gives
+    /// it to whichever branch comes first, and saves the choice as
+    /// `graph.base_lane` in config.toml.
+    fn toggle_base_lane(&mut self) {
+        let on = !self.graph.base_lane;
+        self.graph.base_lane = on;
+        self.config.graph.base_lane = on;
+        self.load_graph();
+        let view = if on {
+            "base branch in its own lane"
+        } else {
+            "base branch in any lane"
+        };
+        match self.save_setting("graph", "base_lane", &on.to_string()) {
+            None => self.notice = Some(view.to_string()),
+            Some(Ok(path)) => self.notice = Some(format!("{view}, saved to {}", path.display())),
+            Some(Err(e)) => self.error = Some(format!("couldn't save the base branch's lane to {e}")),
         }
     }
 
@@ -3252,6 +3275,7 @@ impl App {
             }
             Command::ToggleTree if self.focus == PaneId::Status => self.toggle_status_tree(),
             Command::ToggleOrder if self.focus == PaneId::Graph => self.toggle_graph_order(),
+            Command::ToggleBaseLane if self.focus == PaneId::Graph => self.toggle_base_lane(),
             // esc in a view opened on top of another goes back to it.
             Command::CloseDetails if self.focus == PaneId::Details && !self.back.is_empty() => self.go_back(),
             Command::Blame if self.focus == PaneId::Status => self.blame_status_file(),

@@ -310,6 +310,9 @@ pub enum Command {
     /// In the graph, lists commits in topological or date order, saving
     /// the choice.
     ToggleOrder,
+    /// In the graph, keeps the first lane for the base branch or not,
+    /// saving the choice.
+    ToggleBaseLane,
     ToggleMerges,
     Checkout,
     NewBranch,
@@ -450,6 +453,7 @@ impl Command {
             Command::ToggleDates => "relative/clock dates",
             Command::ToggleLanes => "show/hide lanes",
             Command::ToggleOrder => "topo/date order",
+            Command::ToggleBaseLane => "base branch lane",
             Command::ToggleMerges => "show/hide merges",
             Command::Checkout => "checkout",
             Command::NewBranch => "new branch",
@@ -680,6 +684,7 @@ const DEFAULTS: &[(Context, Command, &[&str])] = &[
     (Context::Graph, Command::ToggleDates, &["t"]),
     (Context::Graph, Command::ToggleLanes, &["L"]),
     (Context::Graph, Command::ToggleOrder, &["O"]),
+    (Context::Graph, Command::ToggleBaseLane, &["B"]),
     (Context::Graph, Command::ToggleMerges, &["m"]),
     (Context::Graph, Command::Checkout, &["o"]),
     (Context::Graph, Command::ExpandDetails, &["enter"]),

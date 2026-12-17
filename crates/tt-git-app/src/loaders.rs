@@ -214,6 +214,8 @@ pub struct Continue {
 /// `load` is superseded, since its batches would be dropped. Without a
 /// `focus`, the load first records on `load` what it walks from. Commits
 /// are listed in `order` (a `focus` keeps its first-parent line in order).
+/// When `load` wants the base branch in its own lane, also records where
+/// the base's line starts, before the first batch.
 ///
 /// With `from` (whole graph, no filter), streams only the commits after
 /// those already shown if it still walks from the same tips; otherwise it
@@ -244,7 +246,8 @@ pub fn load_graph(
         GraphScope::All => None,
         GraphScope::Current => head_upstream(&repo),
     };
-    let tips = tips_of(&repo, scope, upstream.as_deref());
+    let base = load.base_lane().then(|| repo.base_branch_setting());
+    let tips = tips_of(&repo, scope, upstream.as_deref(), base.as_ref());
     let skip = match from {
         Some(from) if filter.is_empty() && tips.as_deref() == Some(from.tips.as_slice()) => from.skip,
         Some(_) => {
@@ -258,6 +261,15 @@ pub fn load_graph(
         GraphScope::All => LogScope::All,
         GraphScope::Current => LogScope::Head { upstream },
     };
+    // A load that only adds commits keeps the lanes as they are.
+    if let Some(setting) = base
+        && skip == 0
+    {
+        match repo.base_tip(setting.as_deref(), &scope) {
+            Ok(tip) => load.set_base(tip),
+            Err(e) => tracing::warn!("finding the base branch's lane failed: {e}"),
+        }
+    }
     let result = log_graph(&repo, &scope, &filter, order, &load, skip, limit, ctx);
     if matches!(result, Action::GraphFailed { .. }) {
         // So the next refs change tries again.
@@ -325,15 +337,17 @@ fn log_graph(
 }
 
 /// Checks what a whole-graph load of `scope` would walk from now, for
-/// comparing with what load `generation` did.
-pub fn graph_tips(repo: Repo, scope: GraphScope, generation: u64) -> Action {
+/// comparing with what load `generation` did. `base_lane` says whether the
+/// base branch has its own lane.
+pub fn graph_tips(repo: Repo, scope: GraphScope, base_lane: bool, generation: u64) -> Action {
     let upstream = match scope {
         GraphScope::All => None,
         GraphScope::Current => head_upstream(&repo),
     };
+    let base = base_lane.then(|| repo.base_branch_setting());
     Action::GraphTipsChecked {
         generation,
-        tips: tips_of(&repo, scope, upstream.as_deref()),
+        tips: tips_of(&repo, scope, upstream.as_deref(), base.as_ref()),
     }
 }
 
@@ -341,7 +355,9 @@ pub fn graph_tips(repo: Repo, scope: GraphScope, generation: u64) -> Action {
 /// themselves: the refs it starts from (HEAD, its upstream and every other
 /// ref, as stored) and where history is cut short, plus the scope and the
 /// upstream's name. Files only, so it adds no git process before the log.
-fn tips_of(repo: &Repo, scope: GraphScope, upstream: Option<&str>) -> Option<Vec<u8>> {
+/// `base` is the picked base branch (`None` inside for the detected one)
+/// when the base has its own lane, since picking another moves the lanes.
+fn tips_of(repo: &Repo, scope: GraphScope, upstream: Option<&str>, base: Option<&Option<String>>) -> Option<Vec<u8>> {
     let Some(refs) = repo.ref_fingerprint() else {
         tracing::debug!("couldn't fingerprint the graph's refs");
         return None;
@@ -352,6 +368,11 @@ fn tips_of(repo: &Repo, scope: GraphScope, upstream: Option<&str>) -> Option<Vec
     };
     let mut tips = head.into_bytes();
     tips.push(0);
+    if let Some(setting) = base {
+        tips.extend(b"base ");
+        tips.extend(setting.as_deref().unwrap_or_default().as_bytes());
+        tips.push(0);
+    }
     tips.extend(refs);
     Some(tips)
 }

@@ -20,6 +20,9 @@
 //!    or opens a new lane in the first free column (`╮` / `╭`). Columns freed
 //!    in step 1 are not reused in the same row, so a line never appears to
 //!    pass straight through a merge point.
+//!
+//! [`GraphBuilder::reserve_first`] keeps the first column for one commit's
+//! line: whatever comes before it goes in the columns beside it.
 
 use smallvec::SmallVec;
 
@@ -130,6 +133,9 @@ impl Row {
 struct Lane {
     target: NodeId,
     color: u8,
+    /// False for a reserved lane no line has reached yet: the column is
+    /// taken, but draws nothing.
+    drawn: bool,
 }
 
 /// Incremental layout state.
@@ -145,6 +151,22 @@ pub struct GraphBuilder {
 impl GraphBuilder {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Keeps the first column for `id` and its first parents, with the
+    /// first color. Commits above `id` are laid out beside it, so a branch
+    /// that only adds commits to `id` joins it from its own lane rather
+    /// than running straight into it. The column stays empty until a line
+    /// reaches it. Call before the first [`push`](Self::push); `id` must be
+    /// pushed at some point, or the column stays empty.
+    pub fn reserve_first(&mut self, id: NodeId) {
+        debug_assert!(self.lanes.is_empty(), "reserved after a push");
+        let color = self.alloc_color();
+        self.lanes.push(Some(Lane {
+            target: id,
+            color,
+            drawn: false,
+        }));
     }
 
     /// Number of lanes currently open (waiting for a parent below).
@@ -173,7 +195,7 @@ impl GraphBuilder {
     pub fn push(&mut self, id: NodeId, parents: &[NodeId]) -> Row {
         let mut before = std::mem::take(&mut self.before);
         before.clear();
-        before.extend(self.lanes.iter().map(Option::is_some));
+        before.extend(self.lanes.iter().map(|l| l.is_some_and(|l| l.drawn)));
         let row = self.lay_out(id, parents, &before);
         self.before = before;
         row
@@ -217,21 +239,29 @@ impl GraphBuilder {
         self.lanes[node] = distinct.first().map(|&p| Lane {
             target: p,
             color: node_color,
+            drawn: true,
         });
 
         for &p in distinct.iter().skip(1) {
             let existing = self
                 .lanes
-                .iter()
+                .iter_mut()
                 .enumerate()
-                .find(|(i, l)| *i != node && l.is_some_and(|l| l.target == p))
-                .map(|(i, l)| (i, l.expect("checked").color));
+                .filter_map(|(i, l)| Some((i, l.as_mut()?)))
+                .find(|(i, l)| *i != node && l.target == p);
             match existing {
-                Some((j, color)) => edges.push((j, color)),
+                Some((j, lane)) => {
+                    lane.drawn = true;
+                    edges.push((j, lane.color));
+                }
                 None => {
                     let color = self.alloc_color();
                     let slot = self.first_free(&reserved);
-                    self.lanes[slot] = Some(Lane { target: p, color });
+                    self.lanes[slot] = Some(Lane {
+                        target: p,
+                        color,
+                        drawn: true,
+                    });
                     reserved.push(slot);
                     edges.push((slot, color));
                 }
@@ -254,7 +284,7 @@ impl GraphBuilder {
             if up {
                 cell.bits |= bits::UP;
             }
-            if let Some(lane) = after {
+            if let Some(lane) = after.filter(|l| l.drawn) {
                 cell.bits |= bits::DOWN;
                 cell.color = lane.color;
             }

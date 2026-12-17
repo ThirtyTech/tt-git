@@ -117,11 +117,17 @@ pub struct LoadToken {
     generation: u64,
     current: Arc<AtomicU64>,
     tips: SharedTips,
+    base_lane: bool,
+    base: SharedBase,
 }
 
 /// What the load with this generation walked from, as
 /// [`loaders::graph_tips`](crate::loaders::graph_tips) describes it.
 type SharedTips = Arc<Mutex<Option<(u64, Vec<u8>)>>>;
+
+/// The commit the base branch's lane starts at, for the load with this
+/// generation.
+type SharedBase = Arc<Mutex<Option<(u64, Oid)>>>;
 
 impl LoadToken {
     pub fn generation(&self) -> u64 {
@@ -138,6 +144,19 @@ impl LoadToken {
     pub fn set_tips(&self, tips: Option<Vec<u8>>) {
         let mut slot = self.tips.lock().unwrap_or_else(|e| e.into_inner());
         *slot = tips.map(|t| (self.generation, t));
+    }
+
+    /// Whether the graph keeps its first lane for the base branch, so the
+    /// load should say where that starts ([`set_base`](Self::set_base)).
+    pub fn base_lane(&self) -> bool {
+        self.base_lane
+    }
+
+    /// Records the newest commit of the base branch this load lists, before
+    /// its first batch; `None` when there's no such commit.
+    pub fn set_base(&self, tip: Option<Oid>) {
+        let mut slot = self.base.lock().unwrap_or_else(|e| e.into_inner());
+        *slot = tip.map(|t| (self.generation, t));
     }
 }
 
@@ -159,6 +178,9 @@ pub struct GraphPane {
     pub lanes: bool,
     /// The order the commits are listed in.
     pub order: LogOrder,
+    /// Keeps the first lane for the base branch, so commits a branch adds
+    /// on top of it are drawn beside it.
+    pub base_lane: bool,
     /// Lists merge commits; hiding them draws what each one merged in the
     /// line it was merged into (see [`LogFilter::no_merges`]).
     pub merges: bool,
@@ -188,6 +210,10 @@ pub struct GraphPane {
     current: Arc<AtomicU64>,
     /// Set by the load's job; see [`tips`](Self::tips).
     tips: SharedTips,
+    /// Set by the load's job, with `base_lane`.
+    base: SharedBase,
+    /// The commit the rows' first lane is reserved for, if any.
+    reserved: Option<Oid>,
     loading: bool,
     /// The rows shown are from the previous load and will be replaced by the
     /// first batch of the current one (so reloads don't flash empty).
@@ -212,6 +238,7 @@ impl GraphPane {
             dates: DateStyle::Relative,
             lanes: true,
             order: LogOrder::Topo,
+            base_lane: false,
             merges: true,
             limit: usize::MAX,
             clock,
@@ -227,6 +254,8 @@ impl GraphPane {
             generation: 0,
             current: Arc::new(AtomicU64::new(0)),
             tips: SharedTips::default(),
+            base: SharedBase::default(),
+            reserved: None,
             loading: false,
             stale: false,
             reselect: None,
@@ -296,6 +325,8 @@ impl GraphPane {
             generation: self.generation,
             current: self.current.clone(),
             tips: self.tips.clone(),
+            base_lane: self.base_lane,
+            base: self.base.clone(),
         }
     }
 
@@ -329,6 +360,9 @@ impl GraphPane {
         // The node ids the load gave, so the builder's open lanes lead to
         // the commits still to come.
         self.ids = HashMap::with_capacity(self.commits.len() + self.commits.len() / 4);
+        if let Some(base) = self.reserved {
+            intern(&mut self.ids, base);
+        }
         for commit in &self.commits {
             intern(&mut self.ids, commit.oid);
             for parent in commit.parents.iter() {
@@ -427,6 +461,7 @@ impl GraphPane {
         self.ids.clear();
         self.notes.clear();
         self.builder = GraphBuilder::new();
+        self.reserved = None;
         if !self.hidden.stand_ins.is_empty() || !self.hidden.landed.is_empty() {
             self.hidden = Drawn::default();
             self.relabel();
@@ -452,13 +487,24 @@ impl GraphPane {
         if generation != self.generation {
             return;
         }
-        if std::mem::take(&mut self.stale) {
+        let first = std::mem::take(&mut self.stale);
+        if first {
             self.clear();
         }
         // A filtered load lists every match at once, and its parents may name
         // commits it left out; lanes to those would never end.
         let listed: Option<HashSet<Oid>> = (self.is_filtered() || self.hides_merges())
             .then(|| self.commits.iter().chain(&commits).map(|c| c.oid).collect());
+        if first && let Some(base) = self.loaded_base() {
+            // A merge left out is drawn as the commit in its place.
+            let base = drawn.stand_ins.get(&base).copied().unwrap_or(base);
+            // Nor may the first lane wait for a commit that was left out.
+            if listed.as_ref().is_none_or(|l| l.contains(&base)) {
+                let id = intern(&mut self.ids, base);
+                self.builder.reserve_first(id);
+                self.reserved = Some(base);
+            }
+        }
         let mut parents: Vec<NodeId> = Vec::new();
         for commit in commits {
             let id = intern(&mut self.ids, commit.oid);
@@ -499,6 +545,13 @@ impl GraphPane {
         if done {
             self.announce(ctx);
         }
+    }
+
+    /// The base branch's tip, if the current load recorded one.
+    fn loaded_base(&self) -> Option<Oid> {
+        let slot = self.base.lock().unwrap_or_else(|e| e.into_inner());
+        slot.filter(|(generation, _)| *generation == self.generation)
+            .map(|(_, tip)| tip)
     }
 
     /// Shows a focused branch's history from load `generation`.
@@ -1001,6 +1054,7 @@ impl Component for GraphPane {
             Command::ToggleDates,
             Command::ToggleLanes,
             Command::ToggleOrder,
+            Command::ToggleBaseLane,
             Command::Checkout,
             Command::NewBranch,
             Command::NewTag,

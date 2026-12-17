@@ -3,6 +3,11 @@ use super::*;
 /// Lays out commits written as `("name", &["parent", ...])`, newest first,
 /// and renders one line per commit: graph, then name.
 fn draw(commits: &[(&str, &[&str])]) -> String {
+    draw_reserving(None, commits)
+}
+
+/// [`draw`], with the first lane reserved for the commit `base`.
+fn draw_reserving(base: Option<&str>, commits: &[(&str, &[&str])]) -> String {
     let mut ids: Vec<String> = Vec::new();
     let mut id = |name: &str| -> NodeId {
         if let Some(i) = ids.iter().position(|n| n == name) {
@@ -15,7 +20,11 @@ fn draw(commits: &[(&str, &[&str])]) -> String {
         .iter()
         .map(|(name, parents)| (id(name), parents.iter().map(|p| id(p)).collect()))
         .collect();
-    let rows = layout(interned.iter().map(|(i, p)| (*i, p.as_slice())));
+    let mut builder = GraphBuilder::new();
+    if let Some(base) = base {
+        builder.reserve_first(id(base));
+    }
+    let rows: Vec<Row> = interned.iter().map(|(i, p)| builder.push(*i, p)).collect();
     let width = rows.iter().map(|r| r.to_ascii().chars().count()).max().unwrap_or(0);
     rows.iter()
         .zip(commits)
@@ -34,6 +43,47 @@ fn linear() {
     ●  c
     ●  b
     ●  a
+    ");
+}
+
+#[test]
+fn commits_ahead_of_a_reserved_base_join_it_from_the_side() {
+    insta::assert_snapshot!(draw_reserving(Some("main"), &[
+        ("t2", &["t1"]),
+        ("t1", &["main"]),
+        ("main", &["a"]),
+        ("a", &[]),
+    ]), @"
+      ●  t2
+      ●  t1
+    ●─╯  main
+    ●    a
+    ");
+}
+
+#[test]
+fn a_reserved_base_at_the_top_changes_nothing() {
+    let commits: &[(&str, &[&str])] = &[("main", &["b", "f"]), ("f", &["a"]), ("b", &["a"]), ("a", &[])];
+    assert_eq!(draw_reserving(Some("main"), commits), draw(commits));
+}
+
+#[test]
+fn a_merge_of_the_reserved_base_draws_its_lane_from_there() {
+    // topic merged main in, then went on; old forked before main's tip.
+    insta::assert_snapshot!(draw_reserving(Some("main"), &[
+        ("t3", &["m"]),
+        ("m", &["t1", "main"]),
+        ("old", &["a"]),
+        ("t1", &["a"]),
+        ("main", &["a"]),
+        ("a", &[]),
+    ]), @"
+      ●    t3
+    ╭─◉    m
+    │ │ ●  old
+    │ ● │  t1
+    ● │ │  main
+    ●─┴─╯  a
     ");
 }
 
@@ -225,12 +275,32 @@ fn random_dag(rng: &mut Lcg, n: usize) -> Vec<(NodeId, Vec<NodeId>)> {
 
 #[test]
 fn invariants_hold_on_random_dags() {
-    for seed in 0..300 {
+    for seed in 0..600 {
         let mut rng = Lcg(seed);
         let n = 2 + rng.below(60) as usize;
         let dag = random_dag(&mut rng, n);
         let mut builder = GraphBuilder::new();
+        // Half of them with a lane reserved for some commit.
+        let base = (seed % 2 == 1).then(|| rng.below(n as u64) as usize);
+        if let Some(base) = base {
+            builder.reserve_first(base as NodeId);
+        }
         let rows: Vec<Row> = dag.iter().map(|(id, p)| builder.push(*id, p)).collect();
+
+        // The reserved commit and its first parents fill the first lane,
+        // and nothing above them is in it.
+        if let Some(base) = base {
+            assert!(
+                rows[..base].iter().all(|r| r.node_lane > 0),
+                "seed {seed}: above the base"
+            );
+            let mut at = Some(base);
+            while let Some(k) = at {
+                assert_eq!(rows[k].node_lane, 0, "seed {seed} row {k}: the base's line");
+                assert_eq!(rows[k].node_color, 0, "seed {seed} row {k}: the base's color");
+                at = dag[k].1.first().map(|p| *p as usize);
+            }
+        }
 
         for (k, row) in rows.iter().enumerate() {
             assert!(row.cells[row.node_lane].node, "seed {seed} row {k}: node cell");
