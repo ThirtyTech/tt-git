@@ -311,7 +311,7 @@ impl Render for Shell {
         self.sync_font(cx);
         let ui = self.ui.clone();
         ui.measures.begin_frame();
-        let title = self.model.read(cx).app().terminal_title();
+        let title = self.model.read(cx).app().window_title();
         if title != self.title {
             window.set_window_title(&title);
             self.title = title;
@@ -538,7 +538,7 @@ mod tests {
         let sb = sandbox();
         let mut gui = Gui::open(cx, &sb);
         assert!(gui.is_open());
-        assert_eq!(gui.cx.window_title().as_deref(), Some("repo - tt-git"));
+        assert_eq!(gui.cx.window_title().as_deref(), Some("repo"));
         assert_eq!(gui.read(|app| app.focus()), PaneId::Graph);
     }
 

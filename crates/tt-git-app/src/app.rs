@@ -825,6 +825,12 @@ impl App {
         format!("{} - tt-git", self.repo.name())
     }
 
+    /// The desktop window's title: the repository's folder name. The app
+    /// icon beside it already says it's tt-git.
+    pub fn window_title(&self) -> String {
+        self.repo.name().to_string()
+    }
+
     /// Where each pane was drawn in the last frame.
     pub fn pane_area(&self, pane: PaneId) -> Option<Rect> {
         self.pane_areas.iter().find(|(p, _)| *p == pane).map(|(_, r)| *r)

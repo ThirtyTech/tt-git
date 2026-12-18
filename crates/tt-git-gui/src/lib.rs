@@ -97,7 +97,7 @@ pub fn open_window(
     rx: UnboundedReceiver<Action>,
     cx: &mut App,
 ) -> gpui::Result<WindowHandle<Root>> {
-    let title = app.terminal_title();
+    let title = app.window_title();
     let root = app.repo().root().to_path_buf();
     let open = windows::repo_windows(cx).len();
     let options = WindowOptions {
