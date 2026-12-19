@@ -92,13 +92,14 @@ fn conflicts_are_offered_first_while_merging() {
     assert!(!out.status.success());
     let mut t = driver(&sb);
     t.press("A");
-    assert!(t.screen().contains("resolve the conflicts using both sides' history"));
+    assert!(t.screen().contains("resolve the conflicts, then commit and continue"));
     t.press("enter").wait_idle();
     let prompt = prompt_given(&mut t, &sb);
     assert!(
         prompt.contains("A merge of other into main stopped with conflicts in:\nf.txt"),
         "{prompt}"
     );
+    assert!(prompt.contains("git -c core.editor=true merge --continue"), "{prompt}");
 }
 
 #[test]

@@ -24,6 +24,9 @@ pub struct AgentConfig {
     pub system_prompt: Option<String>,
     /// Goes after the system prompt when asking about a diff hunk.
     pub hunk_prompt: Option<String>,
+    /// Replaces the built-in *Resolve conflicts* prompt; empty leaves the
+    /// action out. No effect when `actions` is set.
+    pub resolve_prompt: Option<String>,
     /// Replaces the built-in actions when set.
     pub actions: Option<Vec<AgentAction>>,
 }
@@ -35,6 +38,7 @@ impl Default for AgentConfig {
             placement: AgentPlacement::Auto,
             system_prompt: None,
             hunk_prompt: None,
+            resolve_prompt: None,
             actions: None,
         }
     }
@@ -88,6 +92,22 @@ This is about {lines} of {file}, in {source}:
 {hunk}
 ```";
 
+/// The *Resolve conflicts* action's prompt, unless `[agent] resolve_prompt`
+/// replaces it. `git <state> --continue` finishes all four states (for a
+/// merge it commits); `core.editor=true` keeps git's message without
+/// opening an editor the agent can't drive.
+pub const DEFAULT_RESOLVE_PROMPT: &str = "\
+A {state} of {merge_head} into {branch} stopped with conflicts in:
+{conflicts}
+
+Read the git log of both sides to understand why each change was made, then resolve every \
+conflict so both intents are kept. Stage each resolved file with git add. Then finish the \
+{state} with `git -c core.editor=true {state} --continue`, keeping git's message. If \
+continuing stops on new conflicts, resolve those the same way and continue again until the \
+{state} is done. Don't push. Then tell me what you decided for each file.";
+
+const RESOLVE_NAME: &str = "Resolve conflicts";
+
 fn action(name: &str, description: &str, when: When, prompt: &str) -> AgentAction {
     AgentAction {
         name: name.into(),
@@ -101,13 +121,10 @@ fn action(name: &str, description: &str, when: When, prompt: &str) -> AgentActio
 pub fn default_actions() -> Vec<AgentAction> {
     vec![
         action(
-            "Resolve conflicts",
-            "resolve the conflicts using both sides' history",
+            RESOLVE_NAME,
+            "resolve the conflicts, then commit and continue",
             When::Merging,
-            "A {state} of {merge_head} into {branch} stopped with conflicts in:\n{conflicts}\n\n\
-             Read the git log of both sides to understand why each change was made, then resolve \
-             every conflict so both intents are kept. Stage each resolved file with git add. \
-             Don't commit and don't continue the {state}; tell me what you decided for each file.",
+            DEFAULT_RESOLVE_PROMPT,
         ),
         action(
             "Explain commit",
@@ -147,11 +164,25 @@ pub fn default_actions() -> Vec<AgentAction> {
     ]
 }
 
+/// The built-in actions with `[agent] resolve_prompt` applied: it replaces
+/// the *Resolve conflicts* prompt, and an empty one leaves the action out.
+fn configured_defaults(cfg: &AgentConfig) -> Vec<AgentAction> {
+    let mut all = default_actions();
+    if let Some(prompt) = &cfg.resolve_prompt {
+        if prompt.trim().is_empty() {
+            all.retain(|a| a.name != RESOLVE_NAME);
+        } else if let Some(a) = all.iter_mut().find(|a| a.name == RESOLVE_NAME) {
+            a.prompt = prompt.clone();
+        }
+    }
+    all
+}
+
 /// The actions to offer: the configured ones (or the defaults), with the
 /// merge-only ones first while merging and left out otherwise. About a
 /// hunk, only the hunk ones.
 pub fn offered(cfg: &AgentConfig, merging: bool, hunk: bool) -> Vec<AgentAction> {
-    let all = cfg.actions.clone().unwrap_or_else(default_actions);
+    let all = cfg.actions.clone().unwrap_or_else(|| configured_defaults(cfg));
     let (hunks, all): (Vec<_>, Vec<_>) = all.into_iter().partition(|a| a.when == When::Hunk);
     if hunk {
         return hunks;
@@ -751,6 +782,61 @@ mod tests {
         assert_eq!(names(true, true), ["Explain change", "Review change"]);
     }
 
+    fn resolve(cfg: &AgentConfig) -> Option<AgentAction> {
+        offered(cfg, true, false)
+            .into_iter()
+            .find(|a| a.name == "Resolve conflicts")
+    }
+
+    #[test]
+    fn resolving_commits_and_continues() {
+        let req = AgentRequest {
+            action: resolve(&AgentConfig::default()),
+            message: String::new(),
+            hunk: None,
+        };
+        let cfg = AgentConfig {
+            system_prompt: Some(String::new()),
+            ..Default::default()
+        };
+        let c = AgentContext {
+            state: "rebase".into(),
+            conflicts: "a.rs".into(),
+            ..ctx()
+        };
+        let prompt = build_prompt(&cfg, &req, &c);
+        assert!(prompt.contains("git -c core.editor=true rebase --continue"), "{prompt}");
+        assert!(prompt.contains("Don't push."), "{prompt}");
+        assert!(!prompt.contains("Don't commit"), "{prompt}");
+    }
+
+    #[test]
+    fn resolve_prompt_replaces_only_that_action() {
+        let cfg = AgentConfig {
+            resolve_prompt: Some("Fix {conflicts}.".into()),
+            ..Default::default()
+        };
+        assert_eq!(resolve(&cfg).unwrap().prompt, "Fix {conflicts}.");
+        let defaults = offered(&AgentConfig::default(), true, false);
+        let custom = offered(&cfg, true, false);
+        assert_eq!(defaults.len(), custom.len());
+        assert_eq!(defaults[1..], custom[1..]);
+
+        let off = AgentConfig {
+            resolve_prompt: Some(" ".into()),
+            ..Default::default()
+        };
+        assert_eq!(resolve(&off), None);
+        assert_eq!(offered(&off, true, false).len(), 3);
+
+        let with_actions = AgentConfig {
+            resolve_prompt: Some(String::new()),
+            actions: Some(vec![action("Resolve conflicts", "", When::Merging, "mine")]),
+            ..Default::default()
+        };
+        assert_eq!(resolve(&with_actions).unwrap().prompt, "mine");
+    }
+
     fn hunk() -> Hunk {
         let diff = "@@ -10,4 +10,4 @@ fn f\n a\n-b\n+B\n+C\n c\n-d\n";
         tt_git_core::patch::FileDiff::parse(diff).unwrap().hunks.remove(0)
@@ -810,6 +896,7 @@ mod tests {
             r#"
             command = "codex --model o4"
             placement = "herdr-split"
+            resolve_prompt = "Fix {conflicts}, then continue."
             [[actions]]
             name = "Fix"
             prompt = "fix {commit}"
@@ -818,6 +905,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cfg.placement, AgentPlacement::HerdrSplit);
+        assert_eq!(cfg.resolve_prompt.as_deref(), Some("Fix {conflicts}, then continue."));
         let actions = cfg.actions.unwrap();
         assert_eq!(actions[0].when, When::Merging);
         assert!(toml::from_str::<AgentConfig>("placement = \"tab\"").is_err());
