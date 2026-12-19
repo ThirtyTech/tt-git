@@ -30,7 +30,8 @@ its `Cargo.toml`:
 | `tt-git-tui` | The terminal front end: draws `tt-git-app` with ratatui and turns crossterm's keys and mouse into the app's input. | `tt-git-app`, `tt-git-core`, `tt-git-graph`, `tt-git-plugin` |
 | `tt-git` | The terminal app's binary: the command line (`tt-git plugin list`, `tt-git update`…) and starting the terminal front end. | `tt-git-tui`, `tt-git-core`, `tt-git-plugin` |
 | `tt-git-gui` | The desktop app: its binary and its front end. Draws `tt-git-app` with GPUI and gpui-component, and adds windows, menus and the start window. | `tt-git-app`, `tt-git-core`, `tt-git-plugin`, GPUI |
-| `tt-git-testkit` | For tests only: throwaway repositories, a driver that runs the app in-process, and the mock project the screenshots on this site show. | `tt-git-tui`, `tt-git-core`, `tt-git-plugin` |
+| `tt-git-sandbox` | For tests only: throwaway git repositories to run tests against. Nothing else of tt-git's, so the tests of `tt-git-core` and `tt-git-app` don't build the terminal front end. | none of the others |
+| `tt-git-testkit` | For tests only: a driver that runs the app in-process, plugin fixtures, and the mock project the screenshots on this site show. It passes on `tt-git-sandbox`'s repositories. | `tt-git-tui`, `tt-git-core`, `tt-git-plugin`, `tt-git-sandbox` |
 
 Outside the crates, the [GitHub](/plugins/github/) and
 [Azure DevOps](/plugins/azure-devops/) plugins in `plugins/` are separate Go

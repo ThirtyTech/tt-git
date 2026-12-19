@@ -1,11 +1,11 @@
-# The desktop app: porting an area
+# The desktop app: a maintainer's guide
 
 tt-git's desktop app is `crates/tt-git-gui`, a separate `tt-git-gui` binary
 drawn with [GPUI](https://gpui.rs/) and gpui-component. It runs the same
 app as the TUI: `tt-git-app` holds the state and logic, and each front end
-only draws it and feeds it input. This page is for whoever ports an area
-(a pane, the dialogs, the terminal panes) from the TUI to the GUI: what's
-already there, which files are yours, and the steps.
+only draws it and feeds it input. This page is for whoever changes the
+desktop app: where each part lives, how a pane is built, how to test it,
+and how it's packaged.
 
 For the big picture (the crates, what `tt-git-app` owns and what each
 front end owns), see
@@ -24,7 +24,7 @@ here: `CARGO_TARGET_DIR=target/agent` on every cargo command, your own
 | `src/windows.rs` | Every way of opening a repository (command line, start window, "Open repository", another worktree) goes through `open_repo`/`open_path`: a new window with its own `AppModel`, or the window that shows it already brought forward. `pick_repos` is the native folder picker. The app quits when its last window closes. |
 | `src/window_state.rs` | `<state_dir>/gui.json`: the last window's bounds and mode, and the recent repositories. `place` puts a new window on a display that still exists. Only `main` installs it, so tests never touch the state folder. |
 | `src/handoff.rs` | One running copy. The first plain launch takes an exclusive lock on `<state_dir>/gui-handoff.lock` and listens on a local socket (`address`: `<state_dir>/gui-handoff.sock`, or a temp-dir one when that path is too long for a Unix socket; on Windows a named pipe named from a hash of the state folder). A later launch can't take the lock, so it connects: the running copy sends its pid (the new one calls `tt_git_win::foreground::allow` on it), the new one sends its `Request` (paths made absolute, its cwd, `--open-repository`, `--start-window`) as a JSON line and exits once it's acked. `serve` opens each request on GPUI's thread with `open`, as the launch would have. `start` keeps trying to claim or hand off for `WAIT` (2 s), then runs alone. `main` skips it for `--new-instance`, `--config`, `--no-plugins` and the filter flags. Only `main` calls `start`; tests call `open` and use temp state folders. |
-| `src/start.rs` | The start window: recent repositories and "Open folder…". |
+| `src/start.rs` | The start window: recent repositories, "Open folder…", and a *Path:* line (`p`) to type a folder's path in (`~` expanded). `windows::pick_repos` errors that start `PICKER_ERROR` (`windows::is_picker_error`: the picker itself couldn't open, as on Linux without `xdg-desktop-portal`) open the start window on that line with `start::type_path`, from a repository window as well. |
 | `src/update.rs`, `src/update/` | Updating the app: Check for Updates… (and the palette's Update tt-git, which `App::delegate_self_update` hands to the GUI), the daily check (`<state_dir>/gui-update.json`), and the restart. `install.rs` picks the release download for how this copy was installed and swaps it in; `instances.rs` is the registry of running copies (`<state_dir>/gui-instances`, a held file lock each) and the waiter (`tt-git-gui --finish-update`) that starts them again. The network and the swap go through the `Updater` trait, which only `main` installs; tests use a fake. |
 | `src/git_path.rs` | On Windows, `main` calls `repair` before anything runs: when `git.exe` isn't on the process's `PATH` (it was started from an environment older than git's install), it adds the registry's `PATH` (machine, then user, `%VARS%` expanded) and Git for Windows' `InstallPath\cmd` to the end, through `tt_git_win::env::set_path`, and logs that it did. Elsewhere it does nothing. If git still can't run, `main` opens the start window with the error rather than exiting with it on a console a GUI app doesn't have. |
 | `src/tt_git_bin.rs` | The `tt-git` plugins get as `TTGIT_BIN_PATH`. |
@@ -38,8 +38,9 @@ here: `CARGO_TARGET_DIR=target/agent` on every cargo command, your own
 | `src/model.rs` | `AppModel`, the GPUI entity that owns `tt_git_app::App`. A task applies the app's actions, a timer sends `Action::Tick` every 250 ms, and after every input it carries out what the app asks: `take_redraw` (notify), `take_clipboard` (system clipboard), `take_new_commits` (`AppEvent::NewCommits`, see `notify.rs`), `take_job_progress` and `take_repo_alert` (see `taskbar.rs`), `take_editor` (a windowed editor starts detached, a terminal one in a pane: see [Editors](#editors)), `should_quit` (close the window). |
 | `src/shell.rs` | `Shell`, the window's view. Draws the layout, the help bar and what opens over the panes, sends every key to tt-git's keymap (except ctrl+c, cmd+c on macOS, while the error popup is open or the details pane has text selected: that's `Action::CopySelection`), and reports where each pane went (`begin_frame`, `set_layout`), as the TUI's `draw_app` does. |
 | `src/keys.rs` | GPUI's `Keystroke` as tt-git's `KeyCombo`. tt-git's keymap resolves every key, text input included. There is no GPUI action per command. |
+| `src/ime.rs` | Input methods. While `App::takes_text` (a prompt, the palette, a filter or search, a pane's search line), `Shell` is the window's `EntityInputHandler`, registered by a canvas in `ime::render`: a commit (`replace_text_in_range`) is typed into the app as one `KeyCombo::char` per character (`ime::keys_for`), and the marked text (`replace_and_mark_text_in_range`) is kept in `Ime` and drawn underlined in a box at the bottom left of the main area, measured as `COMPOSING`, whose bounds the IME's candidate window opens at (`bounds_for_range`). Outside text input `accepts_text_input` is false, so every key stays a key. On Windows a key the shell handles skips `TranslateMessage`, so only IME keys (VK_PROCESSKEY, VK_PACKET) reach the handler and nothing is typed twice. |
 | `src/theme.rs` | `GuiTheme`: tt-git's colors as `Hsla`, every `StyleRole` as a `HighlightStyle`, the native style's `Surfaces` (ground, card, raised, hairlines, focus ring, scrim, mixed from the theme's background and text), and gpui-component's theme set to match. |
-| `src/look.rs` | `UiLook`, the window style (`[ui] style`: `UiStyle::Native`, the default, or `Terminal`), a GPUI global like the zoom, switched by `Command::WindowStyle`. It sets the line height (`line_spacing`: 1.6 native, 1.4 terminal), names the OS's UI font (`ui_font_family`), and holds the native sizes, in rems. |
+| `src/look.rs` | `UiLook`, the window style (`[ui] style`: `UiStyle::Native`, the default, or `Terminal`), a GPUI global like the zoom, switched by `Command::WindowStyle`. It sets the line height (`line_spacing`: 1.6 native, 1.4 terminal), names the OS's UI font (`ui_font_family`), and holds the native sizes, in rems. On Linux `with_fallbacks` gives each window's text `LINUX_FALLBACKS` (DejaVu Sans, Noto Sans and other common families) to take a missing glyph from; otherwise cosmic-text looks for Open Sans, which few desktops have, and warns "No default font match for SansSerif". |
 | `src/font.rs` | `UiFont`, the app-wide font (`[ui] font` and `font_size`, changed by the font picker), a GPUI global; the installed fonts the picker lists; and `MonoFont`: the font and its cell size, at the zoom. A font that isn't installed falls back to the OS's usual one. |
 | `src/zoom.rs` | `UiZoom`, the app-wide zoom (`[ui] zoom`), a GPUI global. The font scales with it, and so does gpui-component's `font_size`, which its `Root` makes each window's rem size. Size anything that isn't a number of cells in rems (or from `cx.theme().font_size`), not fixed pixels, so it zooms too. |
 | `src/layout.rs` | The `[layout]` tree as resizable splits. Dragging a handle resizes them; each split keeps its sizes for the session, by its place and what it shows (`split_sizes` reads them). |
@@ -77,52 +78,58 @@ Things that work differently from the TUI, on purpose:
   `Command::OpenRepository`, which only a front end that calls
   `App::enable_open_repository` offers) opens another in a window of its
   own. Opening another worktree still replaces the window, as the TUI
-  does. Closing a window whose terminal editor is running asks first.
+  does. Closing a window whose terminal editor is running asks first, and
+  so does Quit (`menus::quit_all`, asking in a window with one running).
+- **One process, many windows.** Nothing a window runs goes by the
+  process's current folder, which windows share: git runs in the
+  repository (`GitCli`), plugins in their own folder, editors and agents in
+  the repository's root. Each window's app has its own API socket
+  (`tt_git_plugin::socket::Server`), which stops listening when the window
+  closes and drops the app.
 - **Sizes come from the last frame.** GPUI lays out after it renders, so a
   view asks how many rows fit where its list was laid out last frame
   (`Ui::fit`). When that changes, the window draws again at once. Before
   the first frame the answer is 0.
 
-## Your files
+## Where things live
 
-Each area owns the files in its row. Edit only those. If you need a change
-anywhere else, ask the lead (see [Shared files](#shared-files)).
+Most work touches both `tt-git-app` and `tt-git-gui`. The rule: if the TUI
+would do the same thing, it goes in `tt-git-app`; only drawing and the
+window's own input go in `tt-git-gui`.
+
+`tt-git-app` has:
+
+- the state and its logic: `app.rs` and `app/`, `panes/`, `modal.rs`,
+  `filter.rs`, `keymap.rs`, `pty_pane.rs` (plugin, agent and editor panes,
+  and `encode_mouse` for programs that ask for the mouse);
+- the view models, `view/<area>.rs`: what each pane and dialog shows, as
+  rows of `TextSpan`s with a `StyleRole` each, fitted to a width in columns;
+- what a click means: `mouse.rs` (`MouseTarget`, `PanePart`, `PaletteSpot`)
+  and `App::mouse`, double clicks included;
+- the shared types both front ends draw with: `view.rs`, `theme.rs`,
+  `geom.rs`, `layout.rs`.
+
+`tt-git-gui` has the windows and everything GPUI: the files in the table
+above, and one file per area to draw.
 
 | Area | `tt-git-app/src` | `tt-git-tui/src/draw` | `tt-git-gui/src` |
 |---|---|---|---|
-| B1 Graph | `view/graph.rs`, `panes/graph.rs` | `graph.rs` | `panes/graph.rs` |
-| B2 Status | `view/status.rs`, `panes/status.rs` | `status.rs` | `panes/status.rs` |
-| B3 Branches | `view/branches.rs`, `panes/branches.rs` | `branches.rs` | `panes/branches.rs` |
-| B4 Details | `view/details.rs`, `panes/details.rs` | `details.rs` | `panes/details.rs`, `panes/details/diff.rs` |
-| B5 Stage | `view/stage.rs`, `panes/stage.rs` | `stage.rs` | `panes/details/stage.rs` |
-| B6 Blame | `view/blame.rs`, `panes/blame.rs` | `blame.rs` | `panes/details/blame.rs` |
-| B7 Dialogs | `view/dialogs.rs`, `modal.rs`, `filter.rs` | `modal.rs` (palette, prompts, confirms, discard-all, help popup, error popup), `filter.rs` | `dialogs/*.rs` except `dialogs/mod.rs` |
-| B8 Terminal panes | `view/terminal.rs`, `pty_pane.rs` | `pty.rs` | `terminal.rs` |
+| Graph | `view/graph.rs`, `panes/graph.rs` | `graph.rs` | `panes/graph.rs` |
+| Status | `view/status.rs`, `panes/status.rs` | `status.rs` | `panes/status.rs` |
+| Branches | `view/branches.rs`, `panes/branches.rs` | `branches.rs` | `panes/branches.rs` |
+| Details | `view/details.rs`, `panes/details.rs` | `details.rs` | `panes/details.rs`, `panes/details/diff.rs` |
+| Staging | `view/stage.rs`, `panes/stage.rs` | `stage.rs` | `panes/details/stage.rs` |
+| Blame | `view/blame.rs`, `panes/blame.rs` | `blame.rs` | `panes/details/blame.rs` |
+| Dialogs | `view/dialogs.rs` and `view/dialogs/`, `modal.rs`, `filter.rs` | `modal.rs`, `filter.rs` | `dialogs/*.rs` |
+| Terminal panes | `view/terminal.rs`, `pty_pane.rs` | `pty.rs` | `terminal.rs` |
 
-Every `view/<area>.rs` is declared in `view.rs` already, and every GUI file
-is registered already (`panes/mod.rs`, `dialogs/mod.rs`, the shell), so a
-port never edits those. Need more files? Make them submodules of your own:
-`view/details/files.rs` declared in `view/details.rs`, say.
+The details pane draws staging, blame and the diff. `panes/mod.rs` picks
+the file: staging goes to `details/stage.rs`, blame to `details/blame.rs`,
+anything else to `details.rs`. Each draws the whole pane, its `PaneFrame`
+included.
 
-B4, B5 and B6 all draw in the details pane. `panes/mod.rs` picks the file:
-staging goes to `details/stage.rs`, blame to `details/blame.rs`, anything
-else to `details.rs`. Each draws the whole pane, its `PaneFrame` included.
-
-### Shared files
-
-Don't edit these. Ask the lead, who changes them on `gui` for everyone.
-
-- `tt-git-app`: `view.rs` (`StyleRole`, `TextSpan`), `view/code.rs`,
-  `theme.rs`, `style.rs`, `widgets.rs`, `app.rs` and `app/`, `keymap.rs`,
-  `mouse.rs`, `geom.rs`, `layout.rs`, `component.rs`.
-- `tt-git-tui`: `draw/mod.rs`, `draw/spans.rs`, `draw/layout.rs`,
-  `tui_theme.rs`, `input.rs`, `runner.rs`, `convert.rs`.
-- `tt-git-gui`: everything not in the table above, `Cargo.toml` included.
-- `Cargo.toml`, `Cargo.lock`, `.github/`, `docs/`, `docs-site/`.
-
-If you're sure a change to a shared file is small and only yours (a new
-`pub` on a pane field your view model reads, say), make it, keep it to one
-line, and say so in your report.
+The pane structs' fields are `pub(crate)` unless a front end reads them.
+Widen one only when a view model can't give the front end what it needs.
 
 ## The building blocks
 
@@ -220,28 +227,29 @@ turns code (syntax tokens and search matches) into spans the way the TUI's
 `marked_code_spans` draws it; a test in `draw/spans.rs` checks the two look
 the same.
 
-If your area needs a look no role gives, ask the lead for a role rather
-than putting a style in your view model.
+If an area needs a look no role gives, add a role (and its `Theme` field)
+rather than putting a style in a view model.
 
-## Porting an area, step by step
+## Changing or adding a pane
 
-`view/graph.rs` and `draw/graph.rs` are the template: read them first.
+`view/graph.rs`, `draw/graph.rs` and `panes/graph.rs` show the whole
+pattern: read them first.
 
-1. **Move the view model into `tt-git-app/src/view/<area>.rs`.** Take what
-   the TUI's `draw/<area>.rs` decides (which text, in which role, which row
-   is picked, what's cut to fit) and make it a function on the pane state
-   that returns plain data: rows of `TextSpan`s plus whatever the front end
-   needs to lay them out (the visible range, a header, the selection). Keep
-   ratatui and crossterm out: `tt-git-app/tests/front_end_free.rs` fails if
-   they get in. The pane's `set_viewport` stays the one place that scrolls.
-2. **Redraw the TUI from it.** `draw/<area>.rs` calls the view model and only
-   maps roles to styles (`theme.span(&span)`) and lays the result out. The
-   insta snapshots must not change. If one does, the view model is wrong,
-   not the snapshot.
-3. **Write the view model's unit tests** next to it, as `view/graph.rs`
-   does: the roles, the fitting to a width, the selection, the empty and
-   loading states. Move the TUI's tests of the same logic there.
-4. **Build the GUI view** in your file in `tt-git-gui`. The pattern:
+1. **The view model goes in `tt-git-app/src/view/<area>.rs`.** What a pane
+   shows (which text, in which role, which row is picked, what's cut to
+   fit) is a function on the pane state that returns plain data: rows of
+   `TextSpan`s plus whatever the front end needs to lay them out (the
+   visible range, a header, the selection). Keep ratatui, crossterm and
+   GPUI out: `tt-git-app/tests/front_end_free.rs` fails if they get in. The
+   pane's `set_viewport` stays the one place that scrolls.
+2. **The TUI draws from it.** `draw/<area>.rs` calls the view model and only
+   maps roles to styles (`theme.span(&span)`) and lays the result out. A
+   change that isn't meant to alter the TUI must leave its insta snapshots
+   alone. If one changes, the view model is wrong, not the snapshot.
+3. **The view model's unit tests** sit next to it, as in `view/graph.rs`:
+   the roles, the fitting to a width, the selection, the empty and loading
+   states.
+4. **The GUI view** is a file in `tt-git-gui`. The pattern:
 
    ```rust
    pub const ROWS: &str = "status";
@@ -269,8 +277,8 @@ than putting a style in your view model.
    `MouseTarget` the TUI's `input.rs` would make, so the app handles them
    the same way. Anything with a key in the TUI keeps working with no GUI
    code: the keymap handles it.
-5. **Write GUI tests** in a `#[cfg(test)] mod tests` at the bottom of your
-   GUI file, with the harness in `testing.rs`:
+5. **GUI tests** go in a `#[cfg(test)] mod tests` at the bottom of the GUI
+   file, with the harness in `testing.rs`:
 
    ```rust
    #[gpui::test]
@@ -292,8 +300,13 @@ than putting a style in your view model.
    the window's real dispatch. Both wait until the app is idle (no jobs in
    flight, everything applied and drawn). `read(|app| ...)` reads the
    state; `gui.model.update(&mut gui.cx, ...)` gets `&mut App` to call a
-   view model. GPUI tests check state, not pixels, and run headless on
-   every OS.
+   view model. `cx.simulate_click`, `cx.simulate_event` (wheel, mouse
+   moves) and `cx.simulate_input` (text through the input handler, as an
+   IME commits it) reach the window's real handlers; `ui.measure(id)` and
+   `measures.this_frame(id)` say where an element was laid out, to aim
+   them. GPUI tests check state, not pixels, and run headless on every OS.
+   `Sandbox` comes from `tt-git-sandbox` (re-exported by `tt-git-testkit`,
+   with `SandboxPlugins` for plugin folders).
 6. **Look at it.** Run the binary on a scratch repo (below) and check the
    area against the TUI on the same repo.
 
@@ -302,7 +315,7 @@ than putting a style in your view model.
 From the worktree root:
 
 ```sh
-# Your area's GUI tests, and all of them
+# One area's GUI tests, and all of them
 CARGO_TARGET_DIR=target/agent cargo test -p tt-git-gui panes::status
 CARGO_TARGET_DIR=target/agent cargo test -p tt-git-gui
 
@@ -372,23 +385,21 @@ named after the system it was taken on (`overview-windows.png`), and
 window with the desktop's screenshot tool. On macOS the menu shot is
 skipped, since the menus are in the system menu bar.
 
-## The pass/fail test
+## Before you commit
 
-An area is done when:
-
-- `cargo insta test --workspace --check --unreferenced reject` passes with
-  **no TUI snapshot changes**.
-- The view model has unit tests in `tt-git-app`, and the GUI view has
-  `#[gpui::test]`s in its file, and they pass.
+- `cargo insta test --workspace --check --unreferenced reject` passes, with
+  no TUI snapshot changes you didn't mean.
+- View model changes have unit tests in `tt-git-app`, and GUI changes have
+  `#[gpui::test]`s in their file.
 - `cargo test --workspace --doc`, `cargo clippy --workspace --all-targets`
   and `cargo fmt --all` are clean.
-- `tt-git-gui` builds, and you've run it and looked at your area.
-- You touched only your files, or said which shared line you changed and
-  why.
+- `tt-git-gui` builds, and you've run it and looked at what you changed.
+- The docs site describes any change a user can see (see
+  [AGENTS.md](../AGENTS.md)).
 
-Rebase on `gui` before you finish. Commit as CLAUDE.md says:
-`refactor(<area>): ...` for moving the view model and redrawing the TUI
-from it, `feat(gui): ...` for the GUI view.
+Commit as CLAUDE.md says: `refactor(<area>): ...` for a view model change
+that leaves both front ends as they were, `feat(gui): ...` or
+`fix(gui): ...` for the desktop app.
 
 ## Cell units
 
@@ -522,24 +533,16 @@ The scripts run on CI only; to try the Linux ones locally, build in an
 
 ## Known gaps
 
-- On Wayland the compositor places windows, so only the size (and
-  maximized or fullscreen) comes back, not the position.
-- The folder picker needs the desktop portal on Linux
-  (`xdg-desktop-portal`); without it "Open repository" says it couldn't
-  show the picker, and the start window can still open a recent
-  repository. There's no way to type a path instead.
-- Every window's app runs in one process, which has one current
-  directory: opening a repository changes it to that one (so plugins
-  start there, as in the TUI). The API socket of a closed window keeps
-  listening until the app quits.
+- On Wayland the compositor places windows (xdg-shell gives an app no way
+  to set a toplevel's position), so only the size (and maximized or
+  fullscreen) comes back, not the position.
 - `TTGIT_BIN_PATH` is the `tt-git` next to `tt-git-gui`, in `bin` beside
   it, or on `PATH`; with none, plugins get none.
-- Quit (the menu's, or cmd+Q on macOS) doesn't ask about running
-  terminal editors; closing their window does.
 - Wayland and macOS show no app icon when run from a cargo build: the
   icon comes with the packages (`ThirtyTech.tt-git.desktop` and the hicolor icons,
   `tt-git.app`'s `tt-git.icns`).
 - Split sizes last for the session only; nothing saves them yet.
+- One window state (`gui.json`'s `window`) for every repository.
 
 ## The mouse
 
@@ -557,3 +560,15 @@ diff, a staging row).
   calls `window.prevent_default()` rather than stopping the event, so the
   frame doesn't send it again and the menu still opens. While the menu has
   the focus, the shell sends the app no keys.
+- **The palette**: each entry is clicked as `MouseTarget::Palette(PaletteSpot::Row(n))`,
+  the box as `Nothing`, the layer around it as `Outside`. The app runs the
+  entry (`palette_pick_row`, then enter), closes on a click outside (esc),
+  and moves the highlight with the wheel (up and down), as the keys would.
+- **Plugin, agent and editor panes**: while the program in a pane has
+  turned mouse reports on (`PtyPane::wants_mouse`, from vt100's
+  `MouseProtocolMode`), `terminal::mouse_area` sends presses, releases,
+  drags and the wheel to `App::pty_mouse` at the cell under the pointer
+  (`cell_at`), which writes them to the PTY in the encoding the program
+  asked for (`encode_mouse`: SGR, UTF-8 or the default X10 bytes). It only
+  goes to the topmost pane, with no dialog, error or help open, and a press
+  focuses the pane. Without mouse reports the pane gets no mouse at all.

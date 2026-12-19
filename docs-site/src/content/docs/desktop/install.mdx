@@ -404,10 +404,16 @@ next to the terminal app's `tt-git.log` (see [Logs](/configuration/#logs)).
 Started outside a repository, from a launcher say, tt-git opens a small
 start window instead:
 
-<Screenshot name="gui-start-windows" alt="The start window: Open folder… at the top, then the recent repositories, the last one greyed out and marked (missing)" />
+<Screenshot name="gui-start-windows" alt="The start window: Open folder… and Type a path… at the top, then the recent repositories, the last one greyed out and marked (missing)" />
 
 - **Open folder…** shows the system's folder picker. Pick one or more
   repositories, and each opens in its own window.
+- **Type a path…** opens a *Path:* line under the buttons. Type or paste a
+  folder's path (`~` is your home folder) and press <kbd>enter</kbd> to open
+  the repository it's in. If it isn't in one, the message says so and the
+  path stays for you to fix; <kbd>esc</kbd> goes back to the list. When the
+  folder picker can't open (on Linux without `xdg-desktop-portal`), the
+  start window opens on this line, with the picker's error above it.
 - **Recent** lists the last 10 repositories you opened, newest first. Click
   one to open it. One whose folder is gone says *(missing)*; opening it
   fails, says why, and drops it from the list. So does one that isn't a
@@ -419,6 +425,7 @@ start window instead:
 | <kbd>up</kbd> <kbd>down</kbd>, <kbd>k</kbd> <kbd>j</kbd> | Pick a recent repository |
 | <kbd>enter</kbd> | Open it |
 | <kbd>o</kbd> | Open folder… (also <kbd>ctrl+o</kbd>, or <kbd>cmd+o</kbd> on macOS) |
+| <kbd>p</kbd> | Type a path… (then <kbd>enter</kbd> opens it, <kbd>esc</kbd> goes back) |
 | <kbd>q</kbd> <kbd>esc</kbd> | Close the window |
 
 The start window closes once a repository opens. If you named a folder on
@@ -432,7 +439,9 @@ From a repository window, run **Open repository** from the
 [command palette](/git/palette/) or the **Repository** menu. It shows the
 folder picker, and each folder you pick opens in a new window. A repository
 that already has a window isn't opened twice: its window comes to the front.
-A folder that isn't in a repository shows an error popup.
+A folder that isn't in a repository shows an error popup. If the folder
+picker can't open, the [start window](#the-start-window) opens (or comes to
+the front) so you can type the path instead.
 
 *Open repository* has no key. To give it one, bind `open_repository` (see
 [Key bindings](/configuration/keys/#commands)):

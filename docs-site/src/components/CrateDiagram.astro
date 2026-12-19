@@ -10,7 +10,7 @@
 		<desc id="crate-diagram-desc">
 			The tt-git binary depends on tt-git-tui, which draws with ratatui. The tt-git-gui binary draws with GPUI
 			and gpui-component. Both front ends depend on tt-git-app, the shared app, which depends on tt-git-core,
-			tt-git-graph and tt-git-plugin. tt-git-plugin depends on tt-git-core. tt-git-testkit is for tests, and the
+			tt-git-graph and tt-git-plugin. tt-git-plugin depends on tt-git-core. tt-git-testkit and tt-git-sandbox are for tests, and the
 			plugins in plugins/ are separate programs that talk to tt-git through its CLI and socket.
 		</desc>
 		<defs>
@@ -70,8 +70,8 @@
 		<!-- Outside the apps -->
 		<g class="box aside">
 			<rect x="40" y="520" width="420" height="60" rx="10" />
-			<text x="250" y="546" class="name">tt-git-testkit</text>
-			<text x="250" y="566" class="what">tests only: sandbox repos, test driver</text>
+			<text x="250" y="546" class="name">tt-git-testkit, tt-git-sandbox</text>
+			<text x="250" y="566" class="what">tests only: test driver; sandbox repos</text>
 		</g>
 		<g class="box aside">
 			<rect x="500" y="520" width="420" height="60" rx="10" />

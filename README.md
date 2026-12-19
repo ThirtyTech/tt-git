@@ -429,4 +429,5 @@ draws how they depend on each other.
 | `tt-git-tui` | the terminal front end: draws `tt-git-app` with ratatui and feeds it crossterm input |
 | `tt-git-gui` | the desktop front end and the `tt-git-gui` binary: draws `tt-git-app` with GPUI; see [docs/gui.md](docs/gui.md) |
 | `tt-git` | the binary and CLI |
-| `tt-git-testkit` | sandbox repos, the in-process `TestDriver`, plugin fixtures |
+| `tt-git-sandbox` | `Sandbox`, the scratch git repositories tests run against (no tt-git dependencies, so `tt-git-core` and `tt-git-app` tests build quickly) |
+| `tt-git-testkit` | the in-process `TestDriver` and plugin fixtures; re-exports `Sandbox` from `tt-git-sandbox` |

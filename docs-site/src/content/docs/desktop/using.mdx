@@ -84,7 +84,8 @@ and the title is dimmed after a divider.
 While a dialog, the help popup or an error is open, the command items are
 greyed out, since a key would go to that instead. *About tt-git*, *Check for
 Updates…* and *Quit* always work. *Quit* closes every window; <kbd>q</kbd> closes only the window
-you press it in.
+you press it in. If a [terminal editor](#editing-files) is running in any
+window, *Quit* asks first, in that window.
 
 ### About
 
@@ -115,7 +116,7 @@ with <kbd>up</kbd> <kbd>down</kbd> and press <kbd>enter</kbd>.
 <kbd>esc</kbd> or a click elsewhere closes it.
 
 Plugin and agent panes have no right-click menu: their mouse belongs to the
-program running in them.
+program running in them (see [Plugin, agent and editor panes](#plugin-agent-and-editor-panes)).
 
 ## The mouse
 
@@ -127,6 +128,17 @@ See [The mouse](/getting-started/navigation/#the-mouse). Setting
 `mouse = false` turns clicks and the wheel off in the desktop app as well.
 Holding <kbd>ctrl</kbd> while you turn the wheel [zooms](#zoom) instead of
 scrolling.
+
+In the [command palette](/git/palette/), click an entry to run it, turn the
+wheel to move the highlight, and click outside the box to close it.
+
+### Plugin, agent and editor panes
+
+A program running in a plugin, agent or editor pane can ask for the mouse,
+as vim does with `set mouse=a` and as programs such as htop do. While it
+has, clicks, drags and the wheel over the pane go to it, at the cell under
+the pointer, and a click there also focuses the pane. A program that hasn't
+asked gets no mouse at all, and the wheel over its pane does nothing.
 
 ### Selecting text
 
@@ -537,6 +549,15 @@ instead. All windows share the icon, so it sums them up:
 and a stopped merge look the same; the window's title bar and status say
 which. The Dock shows no progress for a push, pull or fetch.
 
+## Typing with an input method
+
+Prompts, the [palette](/git/palette/) and searches take text from your
+system's input method (IME), as for Chinese, Japanese or Korean text. While
+you compose a character, what you've typed so far shows underlined in a box
+at the bottom left of the window, where the input method's candidate list
+opens. Choosing a candidate types it in. Panes that don't take text, such as
+the graph, get the keys as keys.
+
 ## Editing files
 
 <kbd>e</kbd> opens a file in your [editor](/configuration/#editor), as in
@@ -559,6 +580,10 @@ Closing the window while the editor runs asks first: *An editor is still
 running. Closing the window stops it, and anything it hasn't saved is
 lost.* Choose **Close** or **Cancel**.
 
+*Quit* asks the same in a window with an editor running: *Quitting stops it,
+and anything it hasn't saved is lost.* (or how many windows have one).
+Choose **Quit** or **Cancel**.
+
 ## Quick Look
 
 On macOS, <kbd>v</kbd> and <kbd>V</kbd> in the details pane, or *Quick look*
@@ -579,22 +604,19 @@ folder as `tt-git-gui` or in the `bin` folder beside it (where the Windows
 installer puts it), else the first on your `PATH`. Without any,
 plugins get no `TTGIT_BIN_PATH`, and the ones that call it fail.
 
-All the windows run in one process, which has one working directory: opening
-a repository changes it to that repository, so plugins started then start
-there, as in the terminal app.
+Plugin commands start in the plugin's own folder, as in the terminal app,
+with `TTGIT_REPO_PATH` set to their window's repository. Each window's API
+socket stops listening when the window closes; the others keep theirs.
 
 ## Known gaps
 
-- **No input method (IME) composition yet.** Keys that compose a character
-  through an input method, as for Chinese, Japanese or Korean text, don't
-  work in prompts.
 - **The folder picker needs the desktop portal on Linux.** Without
-  `xdg-desktop-portal`, *Open repository* and *Open folder…* say they
-  couldn't show the folder picker. The start window can still open a recent
-  repository, but there's no way to type a path instead.
-- **Quitting doesn't ask about running editors.** *Quit* in the tt-git menu
-  stops every window's terminal editor without asking. Closing a window
-  asks.
+  `xdg-desktop-portal`, *Open repository* and *Open folder…* can't show it.
+  The [start window](/desktop/install/#the-start-window) opens on its
+  *Path:* line instead, so you can type the folder.
+- **Window position on Wayland.** The compositor places windows, so only
+  the size, and whether a window was maximized or full screen, come back
+  (see [What it remembers](#what-it-remembers)).
 - **No app icon on Wayland and macOS without the packaged files.** The icon
   comes from `ThirtyTech.tt-git.desktop` and its icons on Wayland and from `tt-git.app`
   on macOS, which the release downloads include, so a build from source
@@ -603,7 +625,6 @@ there, as in the terminal app.
   closes.
 - **No updates from inside the app.** Download the new release to update
   it; see [Updating](/desktop/install/#updating).
-- **A closed window's API socket keeps listening** until the app quits.
 - **A notification left after tt-git quits does nothing.** Clicking it in
   the notification center doesn't start tt-git again.
 
