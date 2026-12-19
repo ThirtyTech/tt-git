@@ -101,10 +101,10 @@ pub fn open_repo(repo: Repo, cx: &mut App) -> Result<AnyWindowHandle, String> {
     let Some(launcher) = cx.try_global::<Launcher>().map(|l| l.0.clone()) else {
         return Err("no launcher".into());
     };
-    // So plugins start where tt-git is, as the TUI does.
-    if let Err(e) = std::env::set_current_dir(repo.root()) {
-        tracing::warn!("couldn't change to {}: {e}", repo.root().display());
-    }
+    // The process's current folder stays where the app started: windows
+    // share it, so nothing a window runs goes by it. Git runs in the
+    // repository, plugins in their own folder, editors and agents in the
+    // repository's root.
     let root = repo.root().to_path_buf();
     tracing::info!("opening {}", root.display());
     let (app, rx) = launcher(repo)?;
