@@ -729,4 +729,53 @@ mod tests {
         gui.press("q");
         assert!(!gui.is_open());
     }
+
+    #[gpui::test]
+    fn a_closed_window_stops_its_api_socket(cx: &mut TestAppContext) {
+        use tt_git_testkit::SandboxPlugins;
+        let sb = sandbox();
+        let mut gui = Gui::open(cx, &sb);
+        let address = gui.model.update(&mut gui.cx, |m, _| {
+            let app = m.app_mut();
+            app.enable_plugins(tt_git_app::app::PluginOptions {
+                dirs: sb.plugin_dirs(),
+                bin_path: None,
+                socket: true,
+                extra_env: sb.env(),
+            });
+            // Plugins (and the socket) start with the app.
+            app.start();
+            app.socket_address().map(str::to_string)
+        });
+        let address = address.expect("listening");
+        let ping = |address: &str| tt_git_plugin::socket::call(address, "repo.info", serde_json::Value::Null);
+        // Answered on the window's own thread: let it run while waiting.
+        let asked = std::thread::spawn({
+            let address = address.clone();
+            move || ping(&address)
+        });
+        while !asked.is_finished() {
+            gui.draw();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(asked.join().unwrap().is_ok(), "answers while the window is open");
+
+        gui.press("q");
+        assert!(!gui.is_open());
+        // The harness holds the app too: let go of it, as a closed window does.
+        let model = gui.model.downgrade();
+        drop(gui);
+        cx.run_until_parked();
+        // Entities are let go of when effects flush, after an update.
+        cx.update(|_| {});
+        assert!(
+            cx.update(|_| model.upgrade().is_none()),
+            "the app is dropped with its window"
+        );
+        let start = std::time::Instant::now();
+        while ping(&address).is_ok() {
+            assert!(start.elapsed() < std::time::Duration::from_secs(5), "still listening");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
 }

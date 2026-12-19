@@ -10,6 +10,7 @@
 //! line until the client disconnects.
 
 use std::io::{BufRead, BufReader, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
@@ -141,10 +142,12 @@ pub fn new_address() -> String {
     }
 }
 
-/// The listening socket. Accepting runs on a background thread for the life
-/// of the process; each connection gets its own thread.
+/// The listening socket. Accepting runs on a background thread until the
+/// server is dropped (its window closed, in the desktop app); each
+/// connection gets its own thread, and ends then too.
 pub struct Server {
     address: String,
+    stopped: Arc<AtomicBool>,
 }
 
 impl Server {
@@ -154,20 +157,28 @@ impl Server {
         let name = address.to_fs_name::<GenericFilePath>()?;
         let listener = ListenerOptions::new().name(name).try_overwrite(true).create_sync()?;
         let on_call = Arc::new(on_call);
+        let stopped = Arc::new(AtomicBool::new(false));
+        let stop = stopped.clone();
         std::thread::Builder::new()
             .name("tt-git-socket".into())
             .stack_size(crate::IO_THREAD_STACK)
             .spawn(move || {
                 for conn in listener.incoming() {
+                    // Dropping the server connects once to get here.
+                    if stop.load(Ordering::Acquire) {
+                        break;
+                    }
                     let Ok(conn) = conn else { continue };
-                    let on_call = on_call.clone();
+                    let (on_call, stop) = (on_call.clone(), stop.clone());
                     let _ = std::thread::Builder::new()
                         .name("tt-git-socket-conn".into())
-                        .spawn(move || serve(conn, &*on_call));
+                        .spawn(move || serve(conn, &*on_call, &stop));
                 }
+                // The listener drops here, so nothing more connects.
             })?;
         Ok(Self {
             address: address.to_string(),
+            stopped,
         })
     }
 
@@ -178,6 +189,12 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
+        self.stopped.store(true, Ordering::Release);
+        // Wake the accept loop so it sees that and lets go of the listener
+        // (on Windows the named pipe would take connections until then).
+        if let Ok(name) = self.address.as_str().to_fs_name::<GenericFilePath>() {
+            let _ = Stream::connect(name);
+        }
         if !cfg!(windows) {
             let _ = std::fs::remove_file(&self.address);
         }
@@ -191,7 +208,7 @@ fn write_line(w: &mut impl Write, value: &impl Serialize) -> std::io::Result<()>
     w.flush()
 }
 
-fn serve(conn: Stream, on_call: &(dyn Fn(Call) + Send + Sync)) {
+fn serve(conn: Stream, on_call: &(dyn Fn(Call) + Send + Sync), stopped: &AtomicBool) {
     let mut reader = BufReader::new(conn);
     let mut line = String::new();
     loop {
@@ -199,6 +216,10 @@ fn serve(conn: Stream, on_call: &(dyn Fn(Call) + Send + Sync)) {
         match reader.read_line(&mut line) {
             Ok(0) | Err(_) => return,
             Ok(_) => {}
+        }
+        // The server is gone: nothing would answer.
+        if stopped.load(Ordering::Acquire) {
+            return;
         }
         if line.trim().is_empty() {
             continue;
@@ -307,6 +328,24 @@ pub fn subscribe(address: &str, params: Value) -> Result<impl Iterator<Item = Va
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_dropped_server_stops_listening() {
+        let addr = new_address();
+        let server = Server::start(&addr, |call| {
+            call.replier
+                .respond(Response::ok(call.request.id, json!({"pong": true})));
+        })
+        .unwrap();
+        assert_eq!(call(&addr, "ping", Value::Null).unwrap(), json!({"pong": true}));
+        drop(server);
+        // The accept loop lets go of the listener once it's woken.
+        let start = std::time::Instant::now();
+        while call(&addr, "ping", Value::Null).is_ok() {
+            assert!(start.elapsed() < std::time::Duration::from_secs(5), "still answering");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
 
     #[test]
     fn round_trip_and_errors() {
