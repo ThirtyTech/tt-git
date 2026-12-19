@@ -248,3 +248,26 @@ fn closing_the_window_with_no_editor_running_just_closes(cx: &mut TestAppContext
     assert!(gui.cx.simulate_close());
     assert!(!cx.has_pending_prompt());
 }
+
+#[gpui::test]
+fn quit_asks_first_while_an_editor_runs(cx: &mut TestAppContext) {
+    let sb = sandbox();
+    let mut gui = Gui::with_config(cx, &sb, fake_editor_config());
+    open_editor(&mut gui);
+
+    cx.update(crate::menus::quit_all);
+    gui.draw();
+    let (message, _) = cx.pending_prompt().expect("a prompt");
+    assert_eq!(message, "An editor is still running");
+    cx.simulate_prompt_answer("Cancel");
+    gui.draw();
+    assert!(gui.is_open());
+    assert!(gui.read(App::editor_running));
+
+    cx.update(crate::menus::quit_all);
+    gui.draw();
+    cx.simulate_prompt_answer(crate::menus::QUIT);
+    cx.run_until_parked();
+    gui.draw();
+    assert!(!gui.is_open(), "quit, ending the editor");
+}

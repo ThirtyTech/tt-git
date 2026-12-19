@@ -277,25 +277,77 @@ pub fn init(cx: &mut App) {
 
 /// Sends every window the quit command, so each closes as its quit key
 /// would close it; GPUI quits once the last one has. With no tt-git
-/// window, quits at once.
+/// window, quits at once. While a terminal editor runs in any window
+/// (quitting would end it and lose what it hasn't saved), asks first in
+/// that window, as closing it would.
 pub(crate) fn quit_all(cx: &mut App) {
-    let shells: Vec<_> = cx
-        .windows()
+    let shells = shells(cx);
+    let editing: Vec<_> = shells
+        .iter()
+        .filter(|(_, shell)| shell.read(cx).model().read(cx).app().editor_running())
+        .map(|(window, _)| *window)
+        .collect();
+    let Some(&ask_in) = editing.first() else {
+        quit_now(cx);
+        return;
+    };
+    let detail = if editing.len() == 1 {
+        "Quitting stops it, and anything it hasn't saved is lost.".to_string()
+    } else {
+        format!(
+            "Editors are running in {} windows. Quitting stops them, and anything they haven't saved is lost.",
+            editing.len()
+        )
+    };
+    let answer = ask_in.update(cx, |_, window, cx| {
+        window.activate_window();
+        window.prompt(
+            gpui::PromptLevel::Warning,
+            "An editor is still running",
+            Some(&detail),
+            &[QUIT, "Cancel"],
+            cx,
+        )
+    });
+    let Ok(answer) = answer else {
+        quit_now(cx);
+        return;
+    };
+    cx.spawn(async move |cx| {
+        if answer.await == Ok(0) {
+            tracing::info!("quitting with an editor running");
+            let _ = cx.update(quit_now);
+        }
+    })
+    .detach();
+}
+
+/// The button that quits anyway.
+pub const QUIT: &str = "Quit";
+
+/// The tt-git windows' shells.
+fn shells(cx: &mut App) -> Vec<(gpui::AnyWindowHandle, gpui::Entity<crate::shell::Shell>)> {
+    cx.windows()
         .into_iter()
-        .filter_map(|w| w.downcast::<gpui::component::Root>())
-        .filter_map(|root| {
+        .filter_map(|w| Some((w, w.downcast::<gpui::component::Root>()?)))
+        .filter_map(|(w, root)| {
             root.update(cx, |root, _, _| {
                 root.view().clone().downcast::<crate::shell::Shell>().ok()
             })
             .ok()
             .flatten()
+            .map(|shell| (w, shell))
         })
-        .collect();
+        .collect()
+}
+
+fn quit_now(cx: &mut App) {
+    let shells = shells(cx);
     if shells.is_empty() {
         cx.quit();
         return;
     }
-    for shell in shells {
+    for (_, shell) in shells {
         let model = shell.read(cx).model().clone();
         model.update(cx, |m, cx| m.send(tt_git_app::Action::Command(Command::Quit), cx));
     }
