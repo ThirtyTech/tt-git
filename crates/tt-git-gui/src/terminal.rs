@@ -359,8 +359,11 @@ mod tests {
         .unwrap();
         let mut gui = Gui::with_config(cx, &sb, cfg);
         gui.press_all(&["A", "tab", "enter"]);
+        // The exit can arrive before the output reaches the screen: wait for both.
         until(&mut gui, "the agent to finish", |app| {
-            app.plugin_panes().first().is_some_and(|p| p.exited.is_some())
+            app.plugin_panes().first().is_some_and(|p| {
+                p.exited.is_some() && p.screen_text().trim().lines().next().unwrap_or_default().trim().len() == 40
+            })
         });
         let (title, screen) = gui.read(|app| (pane(app).frame_title(), pane(app).screen_text()));
         assert!(

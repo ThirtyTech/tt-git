@@ -423,7 +423,16 @@ mod tests {
         let reg = dir.path().join(DIR);
         drop(Instance::register_as(&reg, 7, "gui".into()).unwrap());
         let old = Instance::register_as(&reg, 8, "gui".into()).unwrap();
-        assert!(!reg.join("7.json").exists() && !reg.join("7.lock").exists(), "swept");
+        // A child forked by another test at the moment 7's lock was open
+        // holds a copy of it until it execs, so the sweep in register can
+        // find it still locked. Sweep again for a while before failing.
+        let gone = || !reg.join("7.json").exists() && !reg.join("7.lock").exists();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !gone() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+            sweep(&reg);
+        }
+        assert!(gone(), "swept");
         old.request_restart().unwrap();
         std::thread::sleep(Duration::from_millis(2));
         let new = Instance::register_as(&reg, 9, "gui".into()).unwrap();
