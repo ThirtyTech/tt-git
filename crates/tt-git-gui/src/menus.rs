@@ -316,7 +316,7 @@ pub(crate) fn quit_all(cx: &mut App) {
     cx.spawn(async move |cx| {
         if answer.await == Ok(0) {
             tracing::info!("quitting with an editor running");
-            let _ = cx.update(quit_now);
+            cx.update(quit_now);
         }
     })
     .detach();
