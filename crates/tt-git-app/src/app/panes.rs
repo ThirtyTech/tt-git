@@ -115,6 +115,30 @@ impl App {
         self.panes.iter_mut().find(|p| p.placement == Placement::Split)
     }
 
+    /// A mouse event over pane `id`'s screen, for the program in it when it
+    /// asked for mouse reports (an editor with its mouse on). Only the
+    /// topmost floating pane takes it while one floats. A press on the
+    /// split pane focuses it, as a click on details would. Returns whether
+    /// the program took it; when not, the front end treats it as its own.
+    pub fn pty_mouse(&mut self, id: pty_pane::PaneId, event: pty_pane::PtyMouse) -> bool {
+        let top = self.panes.iter().rposition(PtyPane::is_modal);
+        let Some(i) = self.panes.iter().position(|p| p.id == id) else {
+            return false;
+        };
+        if top.is_some_and(|top| top != i) || self.modal.is_some() || self.error.is_some() || self.show_help {
+            return false;
+        }
+        let split = self.panes[i].placement == Placement::Split;
+        if !self.panes[i].send_mouse(event) {
+            return false;
+        }
+        if split && event.action == pty_pane::PtyMouseAction::Press {
+            self.focus = PaneId::Details;
+        }
+        self.dirty = true;
+        true
+    }
+
     pub fn has_split_pane(&self) -> bool {
         self.panes.iter().any(|p| p.placement == Placement::Split)
     }

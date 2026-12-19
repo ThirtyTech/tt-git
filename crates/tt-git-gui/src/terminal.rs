@@ -5,17 +5,20 @@
 //! The screen is painted by [`TerminalGrid`](grid::TerminalGrid), which
 //! measures itself: the PTY gets the rows and columns that fit there in
 //! the font's cells. Keys need nothing here: the keymap sends them to the
-//! focused pane as it does in the TUI. Every frame tells the app the font's
+//! focused pane as it does in the TUI. The mouse goes to the program when
+//! it asked for mouse reports (an editor with its mouse on): presses,
+//! releases, drags and the wheel, at the cell under the pointer
+//! ([`mouse_area`]); otherwise it's the window's, as over any pane. Every frame tells the app the font's
 //! cell size, so it sizes a new pane's PTY from the pixel areas the shell
 //! reports.
 
 use gpui::{
-    AnyElement, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div, prelude::FluentBuilder as _,
-    rems,
+    AnyElement, InteractiveElement, IntoElement, Modifiers, MouseButton, ParentElement, Pixels, Point, ScrollDelta,
+    SharedString, Stateful, Styled, div, prelude::FluentBuilder as _, rems,
 };
 use tt_git_app::App;
 use tt_git_app::panes::PaneId;
-use tt_git_app::pty_pane::PtyPane;
+use tt_git_app::pty_pane::{self, PtyButton, PtyMouse, PtyMouseAction, PtyPane};
 use tt_git_app::view::terminal::{TerminalSpot, leave_hint};
 use tt_git_app::view::{StyleRole, TextSpan};
 
@@ -49,7 +52,7 @@ pub fn split(cx: &mut PaneCx) -> Option<AnyElement> {
         TextSpan::plain(pane.frame_title()),
         TextSpan::new(format!("  {hint}"), StyleRole::Muted),
     ];
-    let grid = screen(ui, pane, focused);
+    let grid = mouse_area(ui, pane.id, screen(ui, pane, focused));
     Some(
         PaneFrame::new(ui, PaneId::Details, focused)
             .title_spans(title)
@@ -112,6 +115,98 @@ fn screen(ui: &Ui, pane: &mut PtyPane, focused: bool) -> TerminalGrid {
     TerminalGrid::new(id, ui.measures.clone(), ui.font.clone(), &ui.theme, &view)
 }
 
+/// `grid` with the mouse going to the program in pane `id` while it asks
+/// for mouse reports. What it doesn't take goes on to what's behind.
+fn mouse_area(ui: &Ui, id: pty_pane::PaneId, grid: TerminalGrid) -> Stateful<gpui::Div> {
+    let send = {
+        let ui = ui.clone();
+        move |button: PtyButton, action: PtyMouseAction, at: Point<Pixels>, mods: Modifiers, cx: &mut gpui::App| {
+            let Some((col, row)) = cell_at(&ui, id, at) else {
+                return false;
+            };
+            let event = PtyMouse {
+                button,
+                action,
+                col,
+                row,
+                shift: mods.shift,
+                alt: mods.alt,
+                ctrl: mods.control,
+            };
+            ui.model
+                .upgrade()
+                .is_some_and(|model| model.update(cx, |m, cx| m.pty_mouse(id, event, cx)))
+        }
+    };
+    let mut area = div().id(SharedString::from(format!("terminal-mouse:{id}"))).size_full();
+    for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
+        let Some(b) = pty_button(button) else { continue };
+        let (down, up) = (send.clone(), send.clone());
+        area = area
+            .on_mouse_down(button, move |ev, _, cx| {
+                if down(b, PtyMouseAction::Press, ev.position, ev.modifiers, cx) {
+                    cx.stop_propagation();
+                }
+            })
+            .on_mouse_up(button, move |ev, _, cx| {
+                if up(b, PtyMouseAction::Release, ev.position, ev.modifiers, cx) {
+                    cx.stop_propagation();
+                }
+            });
+    }
+    let drag = send.clone();
+    let wheel_ui = ui.clone();
+    area.on_mouse_move(move |ev, _, cx| {
+        if let Some(b) = ev.pressed_button.and_then(pty_button)
+            && drag(b, PtyMouseAction::Drag, ev.position, ev.modifiers, cx)
+        {
+            cx.stop_propagation();
+        }
+    })
+    .on_scroll_wheel(move |ev, _, cx| {
+        let lines = match ev.delta {
+            ScrollDelta::Lines(d) => d.y,
+            ScrollDelta::Pixels(d) => d.y / wheel_ui.font.line_height,
+        };
+        let steps = wheel_ui.measures.wheel_steps(&grid_id(id), lines, 1.);
+        let button = if steps > 0 {
+            PtyButton::WheelUp
+        } else {
+            PtyButton::WheelDown
+        };
+        let mut taken = false;
+        for _ in 0..steps.unsigned_abs() {
+            taken |= send(button, PtyMouseAction::Press, ev.position, ev.modifiers, cx);
+        }
+        if taken {
+            cx.stop_propagation();
+        }
+    })
+    .child(grid)
+}
+
+fn pty_button(button: MouseButton) -> Option<PtyButton> {
+    match button {
+        MouseButton::Left => Some(PtyButton::Left),
+        MouseButton::Middle => Some(PtyButton::Middle),
+        MouseButton::Right => Some(PtyButton::Right),
+        _ => None,
+    }
+}
+
+/// The cell of pane `id`'s screen under `at`, clamped to the screen.
+fn cell_at(ui: &Ui, id: pty_pane::PaneId, at: Point<Pixels>) -> Option<(u16, u16)> {
+    let bounds = ui.measures.get(&grid_id(id))?;
+    let fit = ui.fit(&grid_id(id));
+    let cell = |offset: Pixels, size: Pixels, count: usize| {
+        let n = (offset / size).floor().max(0.) as usize;
+        cells(n.min(count.saturating_sub(1)))
+    };
+    let col = cell(at.x - bounds.origin.x, ui.font.cell_width, fit.cols);
+    let row = cell(at.y - bounds.origin.y, ui.font.line_height, fit.rows);
+    Some((col, row))
+}
+
 /// A floating pane's box: the title and how to leave on top, the screen
 /// below. It takes the mouse, so nothing under it gets clicks.
 fn floating_box(ui: &Ui, pane: &mut PtyPane, focused: bool, hint: &str) -> gpui::Stateful<gpui::Div> {
@@ -123,7 +218,7 @@ fn floating_box(ui: &Ui, pane: &mut PtyPane, focused: bool, hint: &str) -> gpui:
     };
     let title = StyledLine::new(theme, &[TextSpan::plain(pane.frame_title())], Some(title_role));
     let hint = StyledLine::new(theme, &[TextSpan::new(hint.to_string(), StyleRole::Muted)], None);
-    let grid = screen(ui, pane, focused);
+    let grid = mouse_area(ui, pane.id, screen(ui, pane, focused));
     div()
         .id(grid_id(pane.id))
         .occlude()
@@ -257,6 +352,46 @@ mod tests {
         }
         // Through the window's own key dispatch.
         gui.keystrokes("enter");
+    }
+
+    #[gpui::test]
+    fn the_mouse_goes_to_a_program_that_asks_for_it(cx: &mut TestAppContext) {
+        let sb = sandbox("split", "");
+        let (mut gui, id) = open(cx, &sb);
+        until(&mut gui, "the screen to fit", |_| true);
+        let ui = gui.shell.read_with(&gui.cx, |shell, _| shell.ui().clone());
+        let bounds = ui.measures.get(&grid_id(id)).expect("the screen is measured");
+        let at = gpui::point(
+            bounds.origin.x + ui.font.cell_width * 2.5,
+            bounds.origin.y + ui.font.line_height * 1.5,
+        );
+        assert_eq!(cell_at(&ui, id, at), Some((2, 1)));
+        let far = gpui::point(bounds.origin.x - gpui::px(50.), bounds.origin.y - gpui::px(50.));
+        assert_eq!(cell_at(&ui, id, far), Some((0, 0)), "clamped to the screen");
+
+        let click = PtyMouse {
+            button: PtyButton::Left,
+            action: PtyMouseAction::Press,
+            col: 2,
+            row: 1,
+            shift: false,
+            alt: false,
+            ctrl: false,
+        };
+        let take = |gui: &mut Gui| gui.model.update(&mut gui.cx, |m, cx| m.pty_mouse(id, click, cx));
+        assert!(!take(&mut gui), "it hasn't asked: the window keeps the mouse");
+        gui.model.update(&mut gui.cx, |m, _| {
+            let pane = m.app_mut().plugin_panes_mut().iter_mut().find(|p| p.id == id).unwrap();
+            // What an editor sends to turn its mouse on (SGR reports).
+            pane.lock_parser().process(b"\x1b[?1000h\x1b[?1006h");
+            assert!(pane.wants_mouse());
+        });
+        gui.model.update(&mut gui.cx, |m, cx| {
+            m.send(tt_git_app::Action::Command(tt_git_app::keymap::Command::FocusGraph), cx)
+        });
+        assert_eq!(gui.read(|app| app.focus()), PaneId::Graph);
+        assert!(take(&mut gui), "sent to the program");
+        assert_eq!(gui.read(|app| app.focus()), PaneId::Details, "a press focuses it");
     }
 
     #[gpui::test]

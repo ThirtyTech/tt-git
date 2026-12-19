@@ -341,6 +341,30 @@ impl PtyPane {
         }
     }
 
+    /// Sends `event` to the program, encoded as it asked for, if it asked
+    /// for mouse reports (an editor with its mouse on). Returns whether it
+    /// was sent; when not, the front end treats the mouse as its own.
+    pub fn send_mouse(&mut self, event: PtyMouse) -> bool {
+        let (mode, encoding) = {
+            let parser = self.parser.lock().unwrap_or_else(|e| e.into_inner());
+            let screen = parser.screen();
+            (screen.mouse_protocol_mode(), screen.mouse_protocol_encoding())
+        };
+        match encode_mouse(event, mode, encoding) {
+            Some(bytes) => {
+                self.send_bytes(&bytes);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Whether the program asked for mouse reports.
+    pub fn wants_mouse(&self) -> bool {
+        let parser = self.parser.lock().unwrap_or_else(|e| e.into_inner());
+        parser.screen().mouse_protocol_mode() != vt100::MouseProtocolMode::None
+    }
+
     pub fn send_bytes(&mut self, bytes: &[u8]) {
         let mut w = self.writer.lock().unwrap_or_else(|e| e.into_inner());
         let _ = w.write_all(bytes);
@@ -397,6 +421,107 @@ impl Drop for PtyPane {
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// A mouse button, as a terminal reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PtyButton {
+    Left,
+    Middle,
+    Right,
+    WheelUp,
+    WheelDown,
+}
+
+/// What the button did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PtyMouseAction {
+    Press,
+    Release,
+    /// Moved with the button held.
+    Drag,
+}
+
+/// A mouse event over a pseudo-terminal's screen, at a cell counted from
+/// 0 at the top left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PtyMouse {
+    pub button: PtyButton,
+    pub action: PtyMouseAction,
+    pub col: u16,
+    pub row: u16,
+    pub shift: bool,
+    pub alt: bool,
+    pub ctrl: bool,
+}
+
+/// The bytes a terminal sends for `event` in `mode` and `encoding`, or
+/// `None` when the mode doesn't report it (or none is on).
+pub fn encode_mouse(
+    event: PtyMouse,
+    mode: vt100::MouseProtocolMode,
+    encoding: vt100::MouseProtocolEncoding,
+) -> Option<Vec<u8>> {
+    use vt100::{MouseProtocolEncoding as Enc, MouseProtocolMode as Mode};
+    let wheel = matches!(event.button, PtyButton::WheelUp | PtyButton::WheelDown);
+    let reported = match (mode, event.action) {
+        (Mode::None, _) => false,
+        (_, PtyMouseAction::Press) => true,
+        // The wheel only presses.
+        (_, PtyMouseAction::Release) if wheel => false,
+        (Mode::Press, PtyMouseAction::Release) => false,
+        (_, PtyMouseAction::Release) => true,
+        (Mode::ButtonMotion | Mode::AnyMotion, PtyMouseAction::Drag) => !wheel,
+        (_, PtyMouseAction::Drag) => false,
+    };
+    if !reported {
+        return None;
+    }
+    let mut code: u32 = match event.button {
+        PtyButton::Left => 0,
+        PtyButton::Middle => 1,
+        PtyButton::Right => 2,
+        PtyButton::WheelUp => 64,
+        PtyButton::WheelDown => 65,
+    };
+    if event.shift {
+        code += 4;
+    }
+    if event.alt {
+        code += 8;
+    }
+    if event.ctrl {
+        code += 16;
+    }
+    if event.action == PtyMouseAction::Drag {
+        code += 32;
+    }
+    let (x, y) = (u32::from(event.col) + 1, u32::from(event.row) + 1);
+    let release = event.action == PtyMouseAction::Release;
+    match encoding {
+        Enc::Sgr => {
+            let end = if release { 'm' } else { 'M' };
+            Some(format!("\x1b[<{code};{x};{y}{end}").into_bytes())
+        }
+        Enc::Default | Enc::Utf8 => {
+            // The old encodings can't say which button came up.
+            if release {
+                code = (code & !0b11) | 3;
+            }
+            let mut out = b"\x1b[M".to_vec();
+            for n in [code, x, y] {
+                let v = n + 32;
+                if encoding == Enc::Default {
+                    // One byte each: past column 223 it can't be said.
+                    out.push(u8::try_from(v).ok()?);
+                } else {
+                    let mut buf = [0; 4];
+                    out.extend_from_slice(char::from_u32(v)?.encode_utf8(&mut buf).as_bytes());
+                }
+            }
+            Some(out)
+        }
+    }
 }
 
 /// The bytes a terminal sends for a key press.
@@ -466,6 +591,51 @@ pub fn encode_key(key: KeyCombo, application_cursor: bool) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn mouse(button: PtyButton, action: PtyMouseAction, col: u16, row: u16) -> PtyMouse {
+        PtyMouse {
+            button,
+            action,
+            col,
+            row,
+            shift: false,
+            alt: false,
+            ctrl: false,
+        }
+    }
+
+    #[test]
+    fn mouse_reports_follow_the_mode_and_encoding() {
+        use vt100::{MouseProtocolEncoding as Enc, MouseProtocolMode as Mode};
+        let press = mouse(PtyButton::Left, PtyMouseAction::Press, 4, 2);
+        let release = mouse(PtyButton::Left, PtyMouseAction::Release, 4, 2);
+        let drag = mouse(PtyButton::Left, PtyMouseAction::Drag, 5, 2);
+        let wheel = mouse(PtyButton::WheelDown, PtyMouseAction::Press, 0, 0);
+        let sgr = |e, m| encode_mouse(e, m, Enc::Sgr).map(|b| String::from_utf8(b).unwrap());
+
+        assert_eq!(sgr(press, Mode::None), None, "off: the front end keeps it");
+        assert_eq!(sgr(press, Mode::PressRelease).as_deref(), Some("\x1b[<0;5;3M"));
+        assert_eq!(sgr(release, Mode::PressRelease).as_deref(), Some("\x1b[<0;5;3m"));
+        assert_eq!(sgr(release, Mode::Press), None);
+        assert_eq!(sgr(drag, Mode::PressRelease), None);
+        assert_eq!(sgr(drag, Mode::ButtonMotion).as_deref(), Some("\x1b[<32;6;3M"));
+        assert_eq!(sgr(wheel, Mode::Press).as_deref(), Some("\x1b[<65;1;1M"));
+        let ctrl = PtyMouse { ctrl: true, ..press };
+        assert_eq!(sgr(ctrl, Mode::Press).as_deref(), Some("\x1b[<16;5;3M"));
+
+        // The old encoding: 32 + each, and release as button 3.
+        assert_eq!(
+            encode_mouse(press, Mode::PressRelease, Enc::Default),
+            Some(vec![0x1b, b'[', b'M', 32, 37, 35])
+        );
+        assert_eq!(
+            encode_mouse(release, Mode::PressRelease, Enc::Default),
+            Some(vec![0x1b, b'[', b'M', 35, 37, 35])
+        );
+        let far = mouse(PtyButton::Left, PtyMouseAction::Press, 300, 0);
+        assert_eq!(encode_mouse(far, Mode::Press, Enc::Default), None, "too far for a byte");
+        assert!(encode_mouse(far, Mode::Press, Enc::Utf8).is_some());
+    }
 
     fn k(s: &str) -> KeyCombo {
         s.parse().unwrap()

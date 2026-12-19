@@ -136,6 +136,23 @@ impl AppModel {
         }
     }
 
+    /// A mouse event over pseudo-terminal pane `id`, for its program.
+    /// Returns whether the program took it (see [`App::pty_mouse`]).
+    ///
+    /// [`App::pty_mouse`]: tt_git_app::App::pty_mouse
+    pub fn pty_mouse(
+        &mut self,
+        id: tt_git_app::pty_pane::PaneId,
+        event: tt_git_app::pty_pane::PtyMouse,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let taken = self.app.pty_mouse(id, event);
+        if taken {
+            self.after_input(cx);
+        }
+        taken
+    }
+
     /// An action, as if a job had sent it.
     pub fn send(&mut self, action: Action, cx: &mut Context<Self>) {
         self.app.update(action);
