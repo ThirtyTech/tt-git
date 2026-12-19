@@ -14,7 +14,6 @@
 
 use gpui::AnyElement;
 use tt_git_app::App;
-use tt_git_app::app::Zoom;
 use tt_git_app::panes::PaneId;
 
 use crate::ui::Ui;
@@ -41,9 +40,6 @@ pub fn render(cx: &mut PaneCx) -> AnyElement {
         PaneId::Status => status::render(cx),
         PaneId::Branches => branches::render(cx),
         PaneId::Details => {
-            // Fullscreen has room for the file list beside the diff.
-            let beside = cx.app.zoom() == Zoom::Full(PaneId::Details);
-            cx.app.details_mut().set_files_beside(beside);
             if cx.app.details().stage().is_some() {
                 details::stage::render(cx)
             } else if cx.app.details().blame().is_some() {

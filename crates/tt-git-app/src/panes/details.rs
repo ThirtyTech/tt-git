@@ -271,8 +271,9 @@ impl DetailsPane {
             .map(|(_, row, line)| (row, line))
     }
 
-    /// Puts the files view's list beside the diff instead of below it.
-    pub fn set_files_beside(&mut self, beside: bool) {
+    /// Puts the files view's list beside the diff instead of below it. The
+    /// app sets it with the zoom: fullscreen details puts it beside.
+    pub(crate) fn set_files_beside(&mut self, beside: bool) {
         self.files_beside = beside;
     }
 

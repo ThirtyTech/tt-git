@@ -678,6 +678,13 @@ impl App {
         self.zoom
     }
 
+    /// Every zoom change goes through here: fullscreen details has room
+    /// for the file list beside the diff.
+    fn set_zoom(&mut self, zoom: Zoom) {
+        self.zoom = zoom;
+        self.details.set_files_beside(zoom == Zoom::Full(PaneId::Details));
+    }
+
     /// Whether `pane` is on screen with the current layout, zoom and details state.
     pub fn shows(&self, pane: PaneId) -> bool {
         match self.zoom {
@@ -2753,7 +2760,7 @@ impl App {
         };
         self.show_stash(stash);
         self.details_open = true;
-        self.zoom = Zoom::Full(PaneId::Details);
+        self.set_zoom(Zoom::Full(PaneId::Details));
         self.focus = PaneId::Details;
     }
 
@@ -2768,7 +2775,7 @@ impl App {
         if self.zoom != Zoom::Full(PaneId::Details) {
             self.zoom_before_staging = self.zoom;
         }
-        self.zoom = Zoom::Full(PaneId::Details);
+        self.set_zoom(Zoom::Full(PaneId::Details));
         self.focus = PaneId::Details;
     }
 
@@ -2841,10 +2848,11 @@ impl App {
         self.details_open = false;
         if self.zoom == Zoom::Full(PaneId::Details) {
             // Back to the status column if staging was opened from it.
-            self.zoom = match std::mem::take(&mut self.zoom_before_staging) {
+            let zoom = match std::mem::take(&mut self.zoom_before_staging) {
                 Zoom::Status => Zoom::Status,
                 _ => Zoom::Off,
             };
+            self.set_zoom(zoom);
         }
         self.focus = PaneId::Status;
         self.refresh_details(true);
@@ -2994,7 +3002,7 @@ impl App {
             view.set_dates(self.graph.dates);
         }
         self.focus = back.focus;
-        self.zoom = back.zoom;
+        self.set_zoom(back.zoom);
         self.details_open = back.details_open;
         // A load that finished while put aside was dropped: ask again.
         if self.details.loading() {
@@ -3015,7 +3023,7 @@ impl App {
         self.details.open_blame(view);
         self.details.set_trail(self.back.last().map(|b| b.label.clone()));
         self.details_open = true;
-        self.zoom = Zoom::Full(PaneId::Details);
+        self.set_zoom(Zoom::Full(PaneId::Details));
         self.focus = PaneId::Details;
     }
 
@@ -3098,7 +3106,7 @@ impl App {
         };
         self.show_commit_files(oid);
         self.details_open = true;
-        self.zoom = Zoom::Full(PaneId::Details);
+        self.set_zoom(Zoom::Full(PaneId::Details));
         self.focus = PaneId::Details;
     }
 
@@ -3178,7 +3186,7 @@ impl App {
     }
 
     fn step_zoom(&mut self) {
-        self.zoom = match self.zoom {
+        let zoom = match self.zoom {
             Zoom::Off if self.focus == PaneId::Status => Zoom::Status,
             Zoom::Off => {
                 if self.focus != PaneId::Details {
@@ -3188,6 +3196,7 @@ impl App {
             }
             Zoom::Wide | Zoom::Status | Zoom::Full(_) => Zoom::Off,
         };
+        self.set_zoom(zoom);
     }
 
     /// Makes the newly focused pane visible: unzoom, then open details (to
@@ -3207,7 +3216,7 @@ impl App {
             }
             self.details_open = open;
         }
-        self.zoom = Zoom::Off;
+        self.set_zoom(Zoom::Off);
         if self.shows(self.focus) {
             return;
         }
@@ -3224,7 +3233,7 @@ impl App {
             self.details_open = true;
             // A fullscreen graph has no room for details; drop back to wide.
             if self.zoom == Zoom::Full(PaneId::Graph) {
-                self.zoom = Zoom::Wide;
+                self.set_zoom(Zoom::Wide);
             }
         }
     }
@@ -3236,7 +3245,7 @@ impl App {
         }
         self.details_open = false;
         if self.zoom == Zoom::Full(PaneId::Details) {
-            self.zoom = Zoom::Off;
+            self.set_zoom(Zoom::Off);
         }
         if self.focus == PaneId::Details {
             // A stash was opened from the branches pane; go back there.

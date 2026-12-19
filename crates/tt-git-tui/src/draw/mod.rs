@@ -93,11 +93,8 @@ fn draw_app(app: &mut App, frame: &mut Frame, hits: &mut Hits) {
         }
     }
     if app.pane_area(PaneId::Details).is_some() && !draw_split_pane(app, frame, details_area, theme) {
-        // Fullscreen has room for the file list beside the diff.
-        let beside = app.zoom() == Zoom::Full(PaneId::Details);
-        let details = app.details_mut();
-        details.set_files_beside(beside);
-        details.draw(frame, details_area, focus == PaneId::Details, theme, hits);
+        app.details_mut()
+            .draw(frame, details_area, focus == PaneId::Details, theme, hits);
     }
 
     draw_help_bar(app, frame, help, theme);
