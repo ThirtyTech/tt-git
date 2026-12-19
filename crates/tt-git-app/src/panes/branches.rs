@@ -78,16 +78,16 @@ impl BranchTab {
 pub struct BranchesPane {
     pub clock: SharedClock,
     entries: Vec<BranchEntry>,
-    pub base: Option<BaseBranches>,
+    pub(crate) base: Option<BaseBranches>,
     /// Newest first.
-    pub tags: Vec<GitRef>,
+    pub(crate) tags: Vec<GitRef>,
     /// Newest first.
-    pub stashes: Vec<Stash>,
+    pub(crate) stashes: Vec<Stash>,
     /// The main worktree first.
-    pub worktrees: Vec<Worktree>,
+    pub(crate) worktrees: Vec<Worktree>,
     /// How each worktree is shown and filtered: its path from the current
     /// directory.
-    pub worktree_names: Vec<String>,
+    pub(crate) worktree_names: Vec<String>,
     /// Files with changes in each worktree, by path, once counted (`Err`
     /// when git couldn't tell).
     worktree_changes: HashMap<PathBuf, Result<usize, String>>,
@@ -97,17 +97,17 @@ pub struct BranchesPane {
     /// Bytes each worktree's folder takes, by path, once measured (`Err`
     /// when it couldn't be read).
     worktree_sizes: HashMap<PathBuf, Result<u64, String>>,
-    pub tab: BranchTab,
+    pub(crate) tab: BranchTab,
     /// Indices into the current tab's list that pass the filter.
     pub visible: Vec<usize>,
-    pub filter: String,
-    pub editing_filter: bool,
+    pub(crate) filter: String,
+    pub(crate) editing_filter: bool,
     /// One per tab, so switching back returns to the same row.
     cursors: [Cursor; BranchTab::ALL.len()],
     dates: DrawnDates,
     /// Short text plugins put next to branches: by plugin id, then by
     /// branch name. Each plugin gets a column in the full list.
-    pub decorations: BTreeMap<String, HashMap<String, String>>,
+    pub(crate) decorations: BTreeMap<String, HashMap<String, String>>,
     /// The base branch's commit that `conflicts` were checked against.
     merge_base: Option<String>,
     /// The files merging each tip (by commit) into the base would leave in

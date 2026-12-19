@@ -12,7 +12,7 @@ use crate::widgets::Cursor;
 /// Working tree status with a repo/branch summary in the title.
 #[derive(Debug, Default)]
 pub struct StatusPane {
-    pub repo_name: String,
+    pub(crate) repo_name: String,
     status: Option<Status>,
     /// Shows only the files under this folder (ending in `/`), plus any
     /// conflicted ones; bulk actions act on it alone.

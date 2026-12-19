@@ -52,10 +52,10 @@ pub enum Row {
 
 #[derive(Debug, Default)]
 pub struct SideView {
-    pub diff: Option<StageSide>,
+    pub(crate) diff: Option<StageSide>,
     /// The code in the diff's hunks.
-    pub syntax: HunkTokens,
-    pub rows: Vec<Row>,
+    pub(crate) syntax: HunkTokens,
+    pub(crate) rows: Vec<Row>,
     pub offset: usize,
     height: usize,
 }
@@ -114,10 +114,10 @@ pub struct StageView {
     entry: StatusEntry,
     pub unstaged: SideView,
     pub staged: SideView,
-    pub side: StageSideId,
+    pub(crate) side: StageSideId,
     /// Picking single lines rather than whole hunks.
-    pub line_mode: bool,
-    pub hunk: usize,
+    pub(crate) line_mode: bool,
+    pub(crate) hunk: usize,
     /// The line cursor, on a changed line, in line mode.
     cursor: Pos,
     /// The other end of a range of lines being picked.

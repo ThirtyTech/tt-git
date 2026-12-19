@@ -81,9 +81,9 @@ pub struct BranchFocus {
     /// Its tip commit, selected when the view opens.
     pub tip: String,
     /// Short name of the base branch, e.g. `origin/main`.
-    pub base: String,
+    pub(crate) base: String,
     /// The base's full ref name.
-    pub base_ref: String,
+    pub(crate) base_ref: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,15 +99,15 @@ pub enum LabelKind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefLabel {
-    pub name: String,
-    pub kind: LabelKind,
+    pub(crate) name: String,
+    pub(crate) kind: LabelKind,
     /// A branch whose upstream points at the same commit. The upstream
     /// gets no label of its own.
-    pub synced: bool,
+    pub(crate) synced: bool,
     /// A local branch checked out in another worktree.
-    pub worktree: bool,
+    pub(crate) worktree: bool,
     /// The ref points at a merge the graph leaves out, drawn here instead.
-    pub moved: bool,
+    pub(crate) moved: bool,
 }
 
 /// One graph load, as handed to its background job: batches carry its
@@ -172,20 +172,20 @@ pub struct GraphPane {
     /// Narrows `scope` to some commits (not used with a `focus`).
     pub filter: LogFilter,
     /// Maximum number of lanes drawn before collapsing into `…`.
-    pub max_lanes: usize,
+    pub(crate) max_lanes: usize,
     pub dates: DateStyle,
     /// Draws the branch lanes left of each commit.
     pub lanes: bool,
     /// The order the commits are listed in.
-    pub order: LogOrder,
+    pub(crate) order: LogOrder,
     /// Keeps the first lane for the base branch, so commits a branch adds
     /// on top of it are drawn beside it.
-    pub base_lane: bool,
+    pub(crate) base_lane: bool,
     /// Lists merge commits; hiding them draws what each one merged in the
     /// line it was merged into (see [`LogFilter::no_merges`]).
-    pub merges: bool,
+    pub(crate) merges: bool,
     /// Commit limit of the current load; reaching it means more may exist.
-    pub limit: usize,
+    pub(crate) limit: usize,
     clock: SharedClock,
     commits: Vec<Commit>,
     /// One per commit, keeping only the columns drawn (`max_lanes`, as it

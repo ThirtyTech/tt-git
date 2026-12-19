@@ -57,10 +57,10 @@ impl FilterTab {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
     /// What the filter is set to; `None` clears that part of it.
-    pub value: Option<String>,
-    pub label: String,
+    pub(crate) value: Option<String>,
+    pub(crate) label: String,
     /// Shown dimmed on the right, e.g. a commit count.
-    pub hint: String,
+    pub(crate) hint: String,
 }
 
 /// Authors from [`Repo::authors`](tt_git_core::Repo::authors), with their
@@ -109,11 +109,11 @@ pub fn author_name(ident: &str) -> &str {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct List {
     /// `None` while loading.
-    pub items: Option<Result<Vec<Choice>, String>>,
-    pub input: String,
+    pub(crate) items: Option<Result<Vec<Choice>, String>>,
+    pub(crate) input: String,
     /// Indices into `items` that match `input`, best first.
-    pub matches: Vec<usize>,
-    pub selected: usize,
+    pub(crate) matches: Vec<usize>,
+    pub(crate) selected: usize,
 }
 
 impl List {
@@ -173,7 +173,7 @@ pub struct FilterPanel {
     current: LogFilter,
     /// The folder tt-git was started in, offered first on the file tab.
     folder: Option<String>,
-    pub tab: FilterTab,
+    pub(crate) tab: FilterTab,
     lists: [List; 2],
 }
 

@@ -49,19 +49,19 @@ pub struct Level {
     rev: Option<String>,
     /// How the title names `rev`: `working tree`, `HEAD`, `19373b2^`.
     label: String,
-    pub path: String,
-    pub blame: Option<Result<Blame, String>>,
+    pub(crate) path: String,
+    pub(crate) blame: Option<Result<Blame, String>>,
     /// When the file last changed in a commit, as of `rev`.
     changed: Option<i64>,
     /// How this version stands against `HEAD`'s.
-    pub recency: Option<Recency>,
+    pub(crate) recency: Option<Recency>,
     /// The code, line by line.
-    pub syntax: LineTokens,
+    pub(crate) syntax: LineTokens,
     /// Each commit's index into the theme's heat colors, by age.
-    pub heat: Vec<usize>,
+    pub(crate) heat: Vec<usize>,
     /// Each commit's index into the theme's author colors.
-    pub authors: Vec<usize>,
-    pub cursor: Cursor,
+    pub(crate) authors: Vec<usize>,
+    pub(crate) cursor: Cursor,
     /// The line (from 1) to select once the blame arrives, when there's no
     /// newer version to follow it from.
     want_line: u32,
@@ -181,18 +181,18 @@ impl Level {
 #[derive(Debug)]
 pub struct BlameView {
     /// Newest first; the last is shown.
-    pub levels: Vec<Level>,
-    pub dates: DateStyle,
-    pub clock: SharedClock,
+    pub(crate) levels: Vec<Level>,
+    pub(crate) dates: DateStyle,
+    pub(crate) clock: SharedClock,
     /// The selected line's commit details show below the code.
-    pub show_commit: bool,
+    pub(crate) show_commit: bool,
     /// Commit messages below the subject line, by commit; `None` while loading.
-    pub messages: HashMap<String, Option<String>>,
+    pub(crate) messages: HashMap<String, Option<String>>,
     /// A count being typed, vim style.
     count: Option<usize>,
     /// The count for the command the last key resolves to.
     pending: Option<usize>,
-    pub search: LineSearch,
+    pub(crate) search: LineSearch,
 }
 
 impl BlameView {

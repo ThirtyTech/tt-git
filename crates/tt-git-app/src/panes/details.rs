@@ -41,9 +41,9 @@ pub enum DetailsSubject {
 #[derive(Debug, Default)]
 pub struct FilesView {
     oid: String,
-    pub header: Vec<String>,
-    pub files: Vec<CommitFile>,
-    pub cursor: Cursor,
+    pub(crate) header: Vec<String>,
+    pub(crate) files: Vec<CommitFile>,
+    pub(crate) cursor: Cursor,
     /// Diff lines and their code already loaded, by file index.
     diffs: HashMap<usize, (Arc<Vec<String>>, Arc<LineTokens>)>,
     /// A file and new-side line to select and scroll to once they load
@@ -82,15 +82,15 @@ enum SeekStep {
 /// Commit details or file diff for the current selection.
 #[derive(Debug, Default)]
 pub struct DetailsPane {
-    pub subject: Option<DetailsSubject>,
-    pub title: String,
+    pub(crate) subject: Option<DetailsSubject>,
+    pub(crate) title: String,
     /// The text shown, or in the files view the selected file's diff
     /// (shared with its entry in the view's `diffs`).
-    pub lines: Arc<Vec<String>>,
+    pub(crate) lines: Arc<Vec<String>>,
     /// The code in `lines`, line by line; set along with them.
-    pub syntax: Arc<LineTokens>,
+    pub(crate) syntax: Arc<LineTokens>,
     pub cursor: Cursor,
-    pub loading: bool,
+    pub(crate) loading: bool,
     pub files: Option<FilesView>,
     /// Rows the files view's header took in the last draw.
     header_rows: usize,
@@ -100,15 +100,15 @@ pub struct DetailsPane {
     pub stage: Option<StageView>,
     pub blame: Option<BlameView>,
     /// What `esc` goes back to, shown after the title.
-    pub trail: Option<String>,
+    pub(crate) trail: Option<String>,
     /// A search of the text, typed after `/`. It stays when the text
     /// changes, and finds its matches in the new text.
-    pub search: LineSearch,
+    pub(crate) search: LineSearch,
     /// The match `n` and `N` went to last, picked out in the text.
-    pub found: Option<usize>,
+    pub(crate) found: Option<usize>,
     /// The front end previews files with Quick Look, so the pane offers it
     /// (see `App::enable_quick_look`).
-    pub quick_look: bool,
+    pub(crate) quick_look: bool,
     /// Text picked out with the mouse (the GUI's); see [`selection`](Self::selection).
     select: Option<TextSelection>,
 }

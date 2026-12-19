@@ -24,7 +24,7 @@ pub struct TextSelection {
     anchor: TextPos,
     head: TextPos,
     /// The button is still down: moves extend it.
-    pub dragging: bool,
+    pub(crate) dragging: bool,
 }
 
 impl TextSelection {
