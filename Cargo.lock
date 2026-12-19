@@ -8401,7 +8401,7 @@ dependencies = [
  "tt-git-core",
  "tt-git-graph",
  "tt-git-plugin",
- "tt-git-testkit",
+ "tt-git-sandbox",
  "tt-git-win",
  "two-face",
  "unicode-width",
@@ -8423,7 +8423,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
- "tt-git-testkit",
+ "tt-git-sandbox",
 ]
 
 [[package]]
@@ -8489,6 +8489,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tt-git-sandbox"
+version = "0.14.1"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "tt-git-testkit"
 version = "0.14.1"
 dependencies = [
@@ -8499,6 +8506,7 @@ dependencies = [
  "tokio",
  "tt-git-core",
  "tt-git-plugin",
+ "tt-git-sandbox",
  "tt-git-tui",
  "unicode-width",
 ]

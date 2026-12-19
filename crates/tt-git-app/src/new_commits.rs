@@ -325,7 +325,7 @@ impl Pending {
 mod tests {
     use super::*;
     use tt_git_core::GitCli;
-    use tt_git_testkit::Sandbox;
+    use tt_git_sandbox::Sandbox;
 
     fn remote(short: &str, target: &str) -> GitRef {
         let (remote, _) = short.split_once('/').unwrap();

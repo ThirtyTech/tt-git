@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use tt_git_core::{GitCli, IgnoreRules, Repo};
-use tt_git_testkit::Sandbox;
+use tt_git_sandbox::Sandbox;
 
 fn open(sb: &Sandbox) -> (Repo, PathBuf) {
     let repo = Repo::discover(sb.path(), &GitCli::new(".").with_env(sb.env())).expect("discover");

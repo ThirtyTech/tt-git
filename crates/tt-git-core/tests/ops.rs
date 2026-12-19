@@ -1,5 +1,5 @@
 use tt_git_core::{DiscardKind, DiscardScope, FileState, GitCli, Repo, StatusEntry};
-use tt_git_testkit::Sandbox;
+use tt_git_sandbox::Sandbox;
 
 fn open(sb: &Sandbox) -> Repo {
     Repo::discover(sb.path(), &GitCli::new(".").with_env(sb.env())).expect("discover")

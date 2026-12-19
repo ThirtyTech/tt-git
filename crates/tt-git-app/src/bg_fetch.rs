@@ -262,7 +262,7 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 mod tests {
     use super::*;
     use tt_git_core::GitCli;
-    use tt_git_testkit::Sandbox;
+    use tt_git_sandbox::Sandbox;
 
     const MINUTE: Duration = Duration::from_secs(60);
 

@@ -180,7 +180,7 @@ mod tests {
     use tt_git_app::Config;
     use tt_git_app::app::{PaneRequest, PluginOptions};
     use tt_git_app::panes::PaneId;
-    use tt_git_testkit::{PluginFixture, Sandbox};
+    use tt_git_testkit::{PluginFixture, Sandbox, SandboxPlugins};
 
     use super::*;
     use crate::font::Fit;

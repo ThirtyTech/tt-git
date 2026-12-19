@@ -1,6 +1,6 @@
 use tt_git_core::branches::unify;
 use tt_git_core::{BranchState, CheckoutPlan, GitCli, Repo};
-use tt_git_testkit::Sandbox;
+use tt_git_sandbox::Sandbox;
 
 fn open(sb: &Sandbox) -> Repo {
     Repo::discover(sb.path(), &GitCli::new(".").with_env(sb.env())).expect("discover")

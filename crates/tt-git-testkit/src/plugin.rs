@@ -12,10 +12,16 @@ use tt_git_plugin::registry::PluginDirs;
 
 use crate::Sandbox;
 
-impl Sandbox {
+/// What a [`Sandbox`] has for plugins. A trait because `Sandbox` lives in
+/// `tt-git-sandbox`, which stays free of tt-git's own crates.
+pub trait SandboxPlugins {
     /// Plugin registry and per-plugin dirs inside the sandbox (matching the
     /// `TTGIT_CONFIG_DIR` / `TTGIT_STATE_DIR` in [`Sandbox::env`]).
-    pub fn plugin_dirs(&self) -> PluginDirs {
+    fn plugin_dirs(&self) -> PluginDirs;
+}
+
+impl SandboxPlugins for Sandbox {
+    fn plugin_dirs(&self) -> PluginDirs {
         PluginDirs {
             config_dir: self.root().join("tt-config"),
             state_dir: self.root().join("tt-state"),

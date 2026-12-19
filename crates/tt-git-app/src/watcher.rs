@@ -584,14 +584,14 @@ mod tests {
 
     /// A repo (canonical, as the watcher has it) that ignores `target/`.
     struct Fixture {
-        sb: tt_git_testkit::Sandbox,
+        sb: tt_git_sandbox::Sandbox,
         root: PathBuf,
         watch: Watch,
     }
 
     impl Fixture {
         fn new() -> Self {
-            let sb = tt_git_testkit::Sandbox::new();
+            let sb = tt_git_sandbox::Sandbox::new();
             sb.write(".gitignore", "target/\n");
             sb.write("src/main.rs", "fn main() {}\n");
             sb.git(&["add", "."]);

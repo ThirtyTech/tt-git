@@ -2,7 +2,7 @@
 //! the separate commands give.
 
 use tt_git_core::{GitCli, RefKind, Repo};
-use tt_git_testkit::Sandbox;
+use tt_git_sandbox::Sandbox;
 
 fn open(sb: &Sandbox) -> Repo {
     Repo::discover(sb.path(), &GitCli::new(".").with_env(sb.env())).expect("discover")

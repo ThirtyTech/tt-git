@@ -4,7 +4,7 @@ use tt_git_core::{
     BranchHistory, FileState, FilteredLog, GitCli, GitError, Head, LogFilter, LogOrder, LogScope, Oid, Recency,
     RefKind, Repo, SearchIn, message_prefixes,
 };
-use tt_git_testkit::{BASE_TIME, Sandbox};
+use tt_git_sandbox::{BASE_TIME, Sandbox};
 
 fn open(sb: &Sandbox) -> Repo {
     Repo::discover(sb.path(), &GitCli::new(".").with_env(sb.env())).expect("discover")

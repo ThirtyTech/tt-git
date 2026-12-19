@@ -22,12 +22,10 @@ use tt_git_tui::panes::PaneId;
 use tt_git_tui::{Action, App, Config, Screen};
 use unicode_width::UnicodeWidthStr;
 
-use crate::Sandbox;
+use crate::{NOW, Sandbox, SandboxPlugins};
 
 pub const DEFAULT_WIDTH: u16 = 150;
 pub const DEFAULT_HEIGHT: u16 = 50;
-/// "Now" for rendered relative dates: one day after the sandbox epoch.
-pub const NOW: i64 = crate::BASE_TIME + 86_400;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub struct TestDriver {

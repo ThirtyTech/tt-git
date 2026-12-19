@@ -1,4 +1,7 @@
-//! Hermetic throwaway git repositories.
+//! Hermetic throwaway git repositories for tt-git's tests: a fake `$HOME`,
+//! a fixed author and dates, and optional bare remotes.
+//!
+//! `tt-git-testkit` re-exports it along with its UI driver.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -10,6 +13,9 @@ use tempfile::TempDir;
 /// 2024-01-01T00:00:00Z. Each commit made through the sandbox advances the
 /// fake clock by one minute so hashes and dates are reproducible.
 pub const BASE_TIME: i64 = 1_704_067_200;
+
+/// "Now" for rendered relative dates: one day after the sandbox epoch.
+pub const NOW: i64 = BASE_TIME + 86_400;
 
 /// Env vars that would leak the developer's repo or config into a test.
 const SCRUBBED_ENV: &[&str] = &[

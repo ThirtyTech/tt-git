@@ -118,7 +118,7 @@ mod tests {
 
     use tt_git_core::time::FixedClock;
     use tt_git_core::{GitCli, Repo};
-    use tt_git_testkit::{NOW, Sandbox};
+    use tt_git_sandbox::{NOW, Sandbox};
 
     use super::*;
     use crate::Config;

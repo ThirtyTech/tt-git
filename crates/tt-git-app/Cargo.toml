@@ -35,7 +35,7 @@ tt-git-win.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-tt-git-testkit.workspace = true
+tt-git-sandbox.workspace = true
 
 [lints]
 workspace = true

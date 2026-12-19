@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use tt_git_plugin::registry::{PluginDirs, Registry, Source};
-use tt_git_testkit::{Sandbox, read_records};
+use tt_git_testkit::{Sandbox, SandboxPlugins, read_records};
 
 const BIN: &str = env!("CARGO_BIN_EXE_tt-git");
 

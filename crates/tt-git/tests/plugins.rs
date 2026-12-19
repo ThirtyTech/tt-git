@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use tt_git_plugin::runtime::CommandStatus;
 use tt_git_plugin::socket;
-use tt_git_testkit::{PluginFixture, Sandbox, TestDriver, read_records};
+use tt_git_testkit::{PluginFixture, Sandbox, SandboxPlugins, TestDriver, read_records};
 use tt_git_tui::Config;
 use tt_git_tui::panes::PaneId;
 
