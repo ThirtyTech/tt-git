@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, Context, DispatchPhase, Entity, EntityInputHandler, FocusHandle, Focusable,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, PromptLevel, Render, ScrollDelta,
-    ScrollWheelEvent, Styled, Subscription, UTF16Selection, Window, canvas, div,
+    ScrollWheelEvent, Styled, Subscription, UTF16Selection, Window, canvas, div, prelude::FluentBuilder as _,
 };
 use tt_git_app::Action;
 use tt_git_app::config::Alert;
@@ -498,6 +498,7 @@ impl Render for Shell {
             .font_family(ui.font.family.clone())
             .text_size(ui.font.size)
             .line_height(ui.font.line_height)
+            .map(crate::look::with_fallbacks)
             .child(title_bar)
             .child(
                 div()

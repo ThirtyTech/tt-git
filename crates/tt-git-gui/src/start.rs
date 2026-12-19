@@ -10,7 +10,7 @@ use gpui::component::{Root, TitleBar, h_flex};
 use gpui::{
     App, AppContext, Bounds, Context, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
     MouseButton, ParentElement, Render, StatefulInteractiveElement, Styled, Window, WindowBounds, WindowHandle,
-    WindowOptions, div, px, size,
+    WindowOptions, div, prelude::FluentBuilder as _, px, size,
 };
 use tt_git_app::theme::Theme;
 use tt_git_app::view::StyleRole;
@@ -416,6 +416,7 @@ impl Render for StartView {
             .font_family(self.font.family.clone())
             .text_size(self.font.size)
             .line_height(self.font.line_height)
+            .map(crate::look::with_fallbacks)
             .child(title_bar)
             .child(body)
     }

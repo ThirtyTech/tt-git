@@ -56,6 +56,33 @@ pub fn ui_font_family() -> SharedString {
     ".SystemUIFont".into()
 }
 
+/// Families to take a glyph from when the font in use hasn't got it, on
+/// Linux: the sans and symbol fonts desktops ship (those not installed are
+/// skipped). Without them cosmic-text looks for its built-in default,
+/// Open Sans, which few desktops have ("No default font match for
+/// SansSerif"), and draws nothing for the glyph.
+pub const LINUX_FALLBACKS: &[&str] = &[
+    "DejaVu Sans",
+    "Noto Sans",
+    "Liberation Sans",
+    "Cantarell",
+    "Ubuntu",
+    "Noto Sans Symbols",
+    "Noto Sans Symbols 2",
+    "Noto Color Emoji",
+];
+
+/// `element`, whose text (and its children's) falls back to
+/// [`LINUX_FALLBACKS`] on Linux. Elsewhere the OS's own fallback does.
+pub fn with_fallbacks<E: gpui::Styled>(mut element: E) -> E {
+    if cfg!(any(target_os = "linux", target_os = "freebsd")) {
+        element.text_style().font_fallbacks = Some(gpui::FontFallbacks::from_fonts(
+            LINUX_FALLBACKS.iter().map(|f| f.to_string()).collect(),
+        ));
+    }
+    element
+}
+
 /// Between the panes, and between them and the window's edges.
 pub const GUTTER: Rems = Rems(0.5);
 /// A pane card's corners.
