@@ -36,6 +36,8 @@ pub enum MouseTarget {
     None,
     /// The graph's filter panel while it's open, or outside it.
     Filter(FilterSpot),
+    /// The palette (or a picker) while it's open, or outside it.
+    Palette(PaletteSpot),
     /// A pane.
     Pane {
         pane: PaneId,
@@ -59,6 +61,16 @@ pub enum PanePart {
     /// The `row`-th line on screen of a staging side's rows, under the
     /// side's title.
     StageRow { side: StageSideId, row: usize },
+}
+
+/// Where in (or outside) the palette the mouse was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaletteSpot {
+    Outside,
+    /// Inside, on nothing that takes clicks.
+    Nothing,
+    /// The `n`-th entry row on screen (it may be past the last entry).
+    Row(usize),
 }
 
 /// Where in (or outside) the filter panel the mouse was.

@@ -23,7 +23,7 @@ use crate::keymap::{Command, Context, KeyCode, KeyCombo, KeyModifiers, Keymap, K
 use crate::layout::View;
 use crate::loaders;
 use crate::modal::{GitOp, Modal, ModalOutcome, PaletteItem, PaletteTarget, PromptAction};
-use crate::mouse::{FilterSpot, MouseInput, MouseKind, MouseTarget};
+use crate::mouse::{FilterSpot, MouseInput, MouseKind, MouseTarget, PaletteSpot};
 use crate::new_commits::{self, NewCommits, Pending, Tips, Watch};
 use crate::panes::{
     BlameView, BranchFocus, BranchTab, BranchesPane, DetailsPane, DetailsSubject, GraphPane, LoadToken, PaneId,
@@ -1024,6 +1024,27 @@ impl App {
     }
 
     fn mouse(&mut self, m: MouseInput) {
+        if self.error.is_none()
+            && let Some(modal @ Modal::Palette { .. }) = &mut self.modal
+        {
+            // A click on an entry runs it as enter would; outside closes it;
+            // the wheel moves the highlight.
+            let spot = match m.target {
+                MouseTarget::Palette(spot) => spot,
+                _ => PaletteSpot::Nothing,
+            };
+            let key = match (m.kind, spot) {
+                (MouseKind::Click, PaletteSpot::Row(n)) if modal.palette_pick_row(n) => Some(KeyCode::Enter),
+                (MouseKind::Click | MouseKind::RightClick, PaletteSpot::Outside) => Some(KeyCode::Esc),
+                (MouseKind::ScrollUp, _) => Some(KeyCode::Up),
+                (MouseKind::ScrollDown, _) => Some(KeyCode::Down),
+                _ => None,
+            };
+            if let Some(code) = key {
+                self.key(KeyCombo::plain(code));
+            }
+            return;
+        }
         if self.error.is_none()
             && let Some(Modal::Filter(panel)) = &mut self.modal
         {

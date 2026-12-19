@@ -27,6 +27,33 @@ pub struct PaletteView<'a> {
 }
 
 impl Modal {
+    /// Highlights the palette's `n`-th entry on screen, as
+    /// [`palette_view`](Self::palette_view) lists them. Returns whether
+    /// there's one there.
+    pub(crate) fn palette_pick_row(&mut self, n: usize) -> bool {
+        let Modal::Palette {
+            input,
+            items,
+            selected,
+            lines,
+            ..
+        } = self
+        else {
+            return false;
+        };
+        if Modal::palette_line(input, *lines).is_some() {
+            // The one row: go to the line.
+            return n == 0;
+        }
+        let count = Modal::palette_matches(items, input).len();
+        let index = selected.saturating_sub(PALETTE_ROWS - 1) + n;
+        if n >= PALETTE_ROWS || index >= count {
+            return false;
+        }
+        *selected = index;
+        true
+    }
+
     /// What the palette shows in a screen `cols` columns across; `None` for
     /// any other modal.
     pub fn palette_view(&self, cols: usize) -> Option<PaletteView<'_>> {
