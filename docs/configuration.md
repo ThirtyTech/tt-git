@@ -54,6 +54,7 @@ command = "claude"              # the prompt is its last argument, or put {promp
 placement = "auto"              # "auto" (herdr tab inside herdr, else the details pane), "herdr-tab", "herdr-split", "details"
 # system_prompt = "..."         # default: tt-git's own; "" for none
 # hunk_prompt = "..."           # asking about a diff hunk, after the system prompt; {file} {lines} {hunk} {source}
+# resolve_prompt = "..."        # replaces the Resolve conflicts prompt (default: resolve, stage, then git <state> --continue; never push); "" leaves it out; ignored with [[agent.actions]]
 # [[agent.actions]]             # replaces the built-in actions: name, prompt, description, when = "always" | "merging" | "hunk"
 
 [ui]                            # the desktop app's; the TUI ignores it

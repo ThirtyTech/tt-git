@@ -45,7 +45,7 @@ input is empty.
 
 | Action | Offered | Asks the agent to |
 |---|---|---|
-| Resolve conflicts | only while a merge, rebase, cherry-pick or revert is stopped | read the git log of both sides, resolve every conflicted file and stage it, without committing or continuing |
+| Resolve conflicts | only while a merge, rebase, cherry-pick or revert is stopped | read the git log of both sides, resolve every conflicted file and stage it, then commit the merge or continue the rebase, cherry-pick or revert |
 | Explain commit | always | explain what the selected commit changes and why |
 | Explain branch | always | explain what the current branch adds compared to the [base branch](/panes/merged-unmerged/) and how the feature works |
 | Review commit | always | look for bugs and risky changes in the selected commit |
@@ -54,9 +54,20 @@ input is empty.
 
 While a merge or rebase is stopped on conflicts, *Resolve conflicts* comes
 first and is already selected when the box opens, so <kbd>A</kbd> then
-<kbd>enter</kbd> starts it. When it's done, check the result in the
-[status pane](/panes/status/) and press <kbd>C</kbd> to continue, as after
-resolving by hand. See [Merge, rebase and cherry-pick](/git/merge-rebase/).
+<kbd>enter</kbd> starts it.
+
+The agent finishes the job itself. Once every file is staged it runs
+`git -c core.editor=true <state> --continue`, which commits a merge with
+git's own message, or carries a rebase, cherry-pick or revert on to the next
+commit. If that stops on new conflicts, it resolves those the same way and
+continues again until the operation is done. It doesn't push. Then it tells
+you what it decided for each file. Check the result in the graph; to undo a
+merge it committed, see [Undo](/git/undo/).
+
+To have it stop after staging, as before, and continue yourself with
+<kbd>C</kbd> in the [status pane](/panes/status/), set `resolve_prompt`; see
+[Changing the Resolve conflicts prompt](#changing-the-resolve-conflicts-prompt).
+See also [Merge, rebase and cherry-pick](/git/merge-rebase/).
 
 ## Asking about a hunk
 
@@ -156,7 +167,8 @@ Set `hunk_prompt` in `[agent]` to change it.
 
 The default system prompt tells the agent it was started from tt-git, which
 repository and branch it's in, to use git itself, and not to push or commit
-unless you ask.
+unless you ask. *Resolve conflicts* is that ask: its prompt tells the agent
+to finish the merge, but never to push.
 
 ## Configuring it
 
@@ -166,6 +178,7 @@ command = "claude"     # the agent to run
 placement = "auto"     # "auto", "herdr-tab", "herdr-split" or "details"
 # system_prompt = "..." # replaces the default; "" for none
 # hunk_prompt = "..."   # from a hunk, after the system prompt; "" for none
+# resolve_prompt = "..." # replaces the Resolve conflicts prompt; "" leaves the action out
 
 [[agent.actions]]
 name = "Write release notes"
@@ -175,7 +188,7 @@ prompt = "Write release notes for what {branch} adds since {base}:\n{log}"
 [[agent.actions]]
 name = "Resolve conflicts"
 when = "merging"
-prompt = "Resolve the conflicts in:\n{conflicts}\nStage each file. Don't commit."
+prompt = "Resolve the conflicts in:\n{conflicts}\nStage each file, then run git {state} --continue."
 
 [[agent.actions]]
 name = "Write a test"
@@ -195,3 +208,42 @@ wants it some other way, put `{prompt}` (the text) or `{prompt_file}` (a file
 holding it) in `command`, for example
 `command = "aider --message-file {prompt_file}"`.
 </Aside>
+
+### Changing the Resolve conflicts prompt
+
+`resolve_prompt` in `[agent]` replaces just the *Resolve conflicts* prompt
+and keeps the other built-in actions. It takes the same placeholders; the
+useful ones here are `{state}`, `{merge_head}`, `{branch}` and `{conflicts}`.
+The system prompt still goes ahead of it. By default it's:
+
+```text
+A {state} of {merge_head} into {branch} stopped with conflicts in:
+{conflicts}
+
+Read the git log of both sides to understand why each change was made, then
+resolve every conflict so both intents are kept. Stage each resolved file
+with git add. Then finish the {state} with
+`git -c core.editor=true {state} --continue`, keeping git's message. If
+continuing stops on new conflicts, resolve those the same way and continue
+again until the {state} is done. Don't push. Then tell me what you decided
+for each file.
+```
+
+To have the agent stage the files and leave committing to you:
+
+```toml title="config.toml"
+[agent]
+resolve_prompt = """
+A {state} of {merge_head} into {branch} stopped with conflicts in:
+{conflicts}
+
+Read the git log of both sides to understand why each change was made, then \
+resolve every conflict so both intents are kept. Stage each resolved file with \
+git add. Don't commit and don't continue the {state}; tell me what you decided \
+for each file."""
+```
+
+`resolve_prompt = ""` leaves *Resolve conflicts* out of the box altogether.
+With `[[agent.actions]]` set, the built-in actions are gone and
+`resolve_prompt` does nothing; give your own merging action its prompt there
+instead.
