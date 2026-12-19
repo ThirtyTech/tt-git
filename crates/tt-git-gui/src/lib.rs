@@ -28,6 +28,7 @@ pub mod git_path;
 pub mod gpui_tokio;
 pub mod handoff;
 pub mod help_bar;
+pub mod ime;
 pub mod jump_list;
 pub mod keys;
 pub mod launcher_entry;

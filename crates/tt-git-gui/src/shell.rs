@@ -6,9 +6,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, DispatchPhase, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Pixels, PromptLevel, Render, ScrollDelta, ScrollWheelEvent, Styled, Subscription,
-    Window, canvas, div,
+    AnyElement, App, Bounds, Context, DispatchPhase, Entity, EntityInputHandler, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Point, PromptLevel, Render, ScrollDelta,
+    ScrollWheelEvent, Styled, Subscription, UTF16Selection, Window, canvas, div,
 };
 use tt_git_app::Action;
 use tt_git_app::config::Alert;
@@ -20,6 +20,7 @@ use tt_git_app::panes::PaneId;
 use crate::dialogs::{self, DialogCx};
 use crate::font::MonoFont;
 use crate::frame::frame_id;
+use crate::ime::{self, Ime};
 use crate::menus::{self, About, CheckForUpdates, RunCommand};
 use crate::model::{AppEvent, AppModel};
 use crate::panes::{self, PaneCx};
@@ -70,6 +71,8 @@ pub struct Shell {
     /// The window's taskbar button (Windows) or launcher (Linux): progress
     /// and the badge, which on macOS goes to the Dock.
     taskbar: crate::taskbar::Taskbar,
+    /// What an input method is composing.
+    ime: Ime,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -169,6 +172,7 @@ impl Shell {
             title: String::new(),
             font_key,
             taskbar: Default::default(),
+            ime: Ime::default(),
             _subscriptions: subscriptions,
         }
     }
@@ -299,6 +303,93 @@ fn ask_before_closing(model: &Entity<AppModel>, window: &mut Window, cx: &mut Co
 /// The button that closes the window anyway.
 pub const CLOSE: &str = "Close";
 
+/// The window's input handler while the app takes text (see [`ime`]):
+/// the "document" is only what the input method is composing; committed
+/// text goes to the app as key presses.
+impl EntityInputHandler for Shell {
+    fn text_for_range(
+        &mut self,
+        range: std::ops::Range<usize>,
+        adjusted: &mut Option<std::ops::Range<usize>>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<String> {
+        let (text, range) = self.ime.text_for(range);
+        *adjusted = Some(range);
+        Some(text)
+    }
+
+    fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
+        Some(self.ime.selection())
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<std::ops::Range<usize>> {
+        self.ime.marked_range()
+    }
+
+    fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        // What was composed is accepted as it stands.
+        if let Some(text) = self.ime.take() {
+            self.type_text(&text, cx);
+        }
+        cx.notify();
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        _: Option<std::ops::Range<usize>>,
+        text: &str,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Committed: it replaces the composition, if there is one.
+        self.ime.take();
+        self.type_text(text, cx);
+        cx.notify();
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        _: Option<std::ops::Range<usize>>,
+        text: &str,
+        selected: Option<std::ops::Range<usize>>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ime.mark(text, selected);
+        cx.notify();
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        range: std::ops::Range<usize>,
+        element_bounds: Bounds<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        Some(ime::bounds_for(range, element_bounds, &self.ui.font))
+    }
+
+    fn character_index_for_point(&mut self, _: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        None
+    }
+
+    fn accepts_text_input(&self, _: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.model.read(cx).app().takes_text()
+    }
+}
+
+impl Shell {
+    /// Types `text` into the app, a key press a character.
+    fn type_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        let keys = ime::keys_for(text);
+        if !keys.is_empty() {
+            self.model
+                .update(cx, |m, cx| keys.into_iter().for_each(|k| m.key(k, cx)));
+        }
+    }
+}
+
 impl Focusable for Shell {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -324,7 +415,7 @@ impl Render for Shell {
         } else {
             gpui::px(0.)
         };
-        let (main, help, overlays, shown, menu_specs) = self.model.update(cx, |model, _| {
+        let (main, help, overlays, shown, menu_specs, takes_text) = self.model.update(cx, |model, _| {
             let app = model.app_mut();
             let menu_specs = menus::build(app);
             app.begin_frame();
@@ -358,8 +449,14 @@ impl Render for Shell {
             overlays.extend(terminal::floating(&mut cx));
             overlays.extend(dialogs::modal(&mut cx));
             overlays.extend(dialogs::error(&mut cx));
-            (main, help, overlays, shown, menu_specs)
+            let takes_text = cx.app.takes_text();
+            (main, help, overlays, shown, menu_specs, takes_text)
         });
+        // An input method types into the text being typed, and only there.
+        if !takes_text {
+            self.ime = Ime::default();
+        }
+        let composing = takes_text.then(|| ime::render(cx.entity(), &self.ime, &self.focus, &ui));
         // C1: the menus, native for the active window and drawn in its
         // title bar.
         let id = window.window_handle().window_id();
@@ -408,7 +505,8 @@ impl Render for Shell {
                     .w_full()
                     .child(ui.measure(MAIN))
                     .children(main.map(|main| div().size_full().p(pad).child(main)))
-                    .children(overlays),
+                    .children(overlays)
+                    .children(composing),
             )
             .child(help)
             // Last, so the panes have measured themselves by the time it

@@ -722,6 +722,23 @@ impl App {
         &self.branches
     }
 
+    /// Whether the key presses now type text: a prompt, the palette, the
+    /// filter panel, the help popup's search, or a pane's own (a branch
+    /// filter, a search). A front end with an input method (IME) takes
+    /// composed text only then, so that elsewhere keys stay commands.
+    pub fn takes_text(&self) -> bool {
+        if self.error.is_some() {
+            return false;
+        }
+        if let Some(modal) = &self.modal {
+            return matches!(modal, Modal::Palette { .. } | Modal::Prompt { .. } | Modal::Filter(_));
+        }
+        if self.show_help {
+            return self.help_tab != HelpTab::About;
+        }
+        self.focused().wants_text_input()
+    }
+
     /// The key binding context in effect: the focused pane's.
     pub fn keymap_context(&self) -> Context {
         self.focused().context()
