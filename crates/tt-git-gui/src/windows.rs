@@ -121,6 +121,15 @@ pub fn open_path(path: &Path, cx: &mut App) -> Result<AnyWindowHandle, String> {
     open_repo(repo, cx)
 }
 
+/// How an error from [`pick_repos`] starts when the picker itself
+/// couldn't open (rather than a folder it picked not opening).
+const PICKER_ERROR: &str = "couldn't show the folder picker";
+
+/// Whether `error` from [`pick_repos`] says the picker couldn't open.
+pub fn is_picker_error(error: &str) -> bool {
+    error.starts_with(PICKER_ERROR)
+}
+
 /// Asks for folders with the platform's folder picker and opens each one.
 /// `done` gets how many opened (0 when the picker was cancelled) or what
 /// went wrong: the picker didn't open, or a folder isn't a repository.
@@ -134,7 +143,7 @@ pub fn pick_repos(cx: &mut App, done: impl FnOnce(Result<usize, String>, &mut Ap
     cx.spawn(async move |cx| {
         let result = match chosen.await {
             Ok(Ok(paths)) => Ok(paths.unwrap_or_default()),
-            Ok(Err(e)) => Err(format!("couldn't show the folder picker: {e}")),
+            Ok(Err(e)) => Err(format!("{PICKER_ERROR}: {e}")),
             Err(_) => Ok(Vec::new()),
         };
         cx.update(|cx| {

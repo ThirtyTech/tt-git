@@ -1,6 +1,8 @@
 //! The start window, shown when `tt-git-gui` starts outside a repository:
-//! the repositories opened recently, and a button for the folder picker.
-//! Opening one opens its window ([`crate::windows`]) and closes this one.
+//! the repositories opened recently, a button for the folder picker, and
+//! a line to type a folder's path in (`p`), which it opens on when the
+//! picker can't open (Linux without xdg-desktop-portal). Opening one
+//! opens its window ([`crate::windows`]) and closes this one.
 
 use std::path::{Path, PathBuf};
 
@@ -35,6 +37,8 @@ pub struct StartView {
     selected: usize,
     /// What went wrong opening the last one (shown above the list).
     error: Option<String>,
+    /// The path being typed, while the path line is open.
+    typed: Option<String>,
     theme: GuiTheme,
     font: MonoFont,
     focus: FocusHandle,
@@ -97,6 +101,32 @@ pub fn windows(cx: &mut App) -> Vec<WindowHandle<Root>> {
         .collect()
 }
 
+/// Opens the start window (or brings an open one forward) on the line to
+/// type a path, with `error` above it: what the folder picker said when
+/// it couldn't open.
+pub fn type_path(error: String, cx: &mut App) {
+    let start = match windows(cx).into_iter().next() {
+        Some(start) => start,
+        None => match open(None, cx) {
+            Ok(start) => start,
+            Err(e) => {
+                tracing::error!("couldn't open the start window: {e}");
+                return;
+            }
+        },
+    };
+    let _ = start.update(cx, |root, window, cx| {
+        if let Ok(view) = root.view().clone().downcast::<StartView>() {
+            view.update(cx, |view, cx| {
+                view.error = Some(error);
+                view.typed = Some(String::new());
+                cx.notify();
+            });
+        }
+        window.activate_window();
+    });
+}
+
 /// Shows `error` above the start window `start`'s list and brings it
 /// forward.
 pub fn show_error(start: WindowHandle<Root>, error: String, cx: &mut App) {
@@ -123,6 +153,7 @@ impl StartView {
             recent,
             selected,
             error,
+            typed: None,
             theme,
             font,
             focus,
@@ -139,6 +170,33 @@ impl StartView {
 
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
+    }
+
+    /// The path being typed, while the path line is open.
+    pub fn typed(&self) -> Option<&str> {
+        self.typed.as_deref()
+    }
+
+    /// Opens the line to type a path in.
+    pub fn start_typing(&mut self, cx: &mut Context<Self>) {
+        self.typed.get_or_insert_with(String::new);
+        cx.notify();
+    }
+
+    /// Opens the repository at the typed path (`~` for the home folder),
+    /// or shows why it didn't open, leaving the path to fix.
+    pub fn open_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(typed) = self.typed.as_deref().map(str::trim).filter(|t| !t.is_empty()) else {
+            return;
+        };
+        let path = expand_home(typed);
+        match windows::open_path(&path, cx) {
+            Ok(_) => window.remove_window(),
+            Err(e) => {
+                self.error = Some(e);
+                cx.notify();
+            }
+        }
     }
 
     /// Opens the recent repository at `index`, or shows why it didn't open.
@@ -174,6 +232,10 @@ impl StartView {
             }
             Err(e) => {
                 let _ = this.update(cx, |view, cx| {
+                    // The picker didn't open: type the path instead.
+                    if windows::is_picker_error(&e) {
+                        view.typed.get_or_insert_with(String::new);
+                    }
                     view.error = Some(e);
                     cx.notify();
                 });
@@ -184,7 +246,29 @@ impl StartView {
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &event.keystroke;
         let plain = !k.modifiers.control && !k.modifiers.alt && !k.modifiers.platform;
+        if let Some(typed) = &mut self.typed {
+            match k.key.as_str() {
+                "enter" => self.open_typed(window, cx),
+                "escape" => self.typed = None,
+                "backspace" => {
+                    typed.pop();
+                }
+                "v" if k.modifiers.secondary() => {
+                    if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
+                        typed.push_str(text.trim_end_matches(['\r', '\n']));
+                    }
+                }
+                _ => match k.key_char.as_deref() {
+                    Some(c) if plain || event.prefer_character_input => typed.push_str(c),
+                    _ => return,
+                },
+            }
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         match k.key.as_str() {
+            "p" if plain => self.start_typing(cx),
             "down" | "j" if plain => self.step(1),
             "up" | "k" if plain => self.step(-1),
             "enter" => self.open_recent(self.selected, window, cx),
@@ -274,15 +358,37 @@ impl Render for StartView {
                     .map(|e| div().text_color(theme.fg(StyleRole::Error)).child(e)),
             )
             .child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("browse")
+                            .px_2()
+                            .border_1()
+                            .border_color(theme.fg(StyleRole::BorderFocused))
+                            .cursor_pointer()
+                            .child("Open folder…  (o)")
+                            .on_click(cx.listener(|view, _, window, cx| view.browse(window, cx))),
+                    )
+                    .child(
+                        div()
+                            .id("type-path")
+                            .px_2()
+                            .border_1()
+                            .border_color(theme.fg(StyleRole::Border))
+                            .cursor_pointer()
+                            .child("Type a path…  (p)")
+                            .on_click(cx.listener(|view, _, _, cx| view.start_typing(cx))),
+                    ),
+            )
+            .children(self.typed.as_ref().map(|typed| {
                 div()
-                    .id("browse")
+                    .id("path")
                     .px_2()
                     .border_1()
                     .border_color(theme.fg(StyleRole::BorderFocused))
-                    .cursor_pointer()
-                    .child("Open folder…  (o)")
-                    .on_click(cx.listener(|view, _, window, cx| view.browse(window, cx))),
-            )
+                    .child(format!("Path: {typed}▏"))
+            }))
             .child(div().text_color(theme.fg(StyleRole::Title)).child("Recent"))
             .child(
                 div()
@@ -293,11 +399,11 @@ impl Render for StartView {
                     .children(rows)
                     .children(empty),
             )
-            .child(
-                div()
-                    .text_color(muted)
-                    .child("enter open · ↑↓ pick · o browse · q close"),
-            );
+            .child(div().text_color(muted).child(if self.typed.is_some() {
+                "enter open the path · esc back"
+            } else {
+                "enter open · ↑↓ pick · o browse · p type a path · q close"
+            }));
         div()
             .id("start")
             .track_focus(&self.focus)
@@ -312,6 +418,18 @@ impl Render for StartView {
             .line_height(self.font.line_height)
             .child(title_bar)
             .child(body)
+    }
+}
+
+/// `typed` as a path, `~` at its start the home folder.
+fn expand_home(typed: &str) -> PathBuf {
+    let rest = typed
+        .strip_prefix("~/")
+        .or_else(|| typed.strip_prefix("~\\"))
+        .or_else(|| (typed == "~").then_some(""));
+    match (rest, tt_git_core::paths::home_dir()) {
+        (Some(rest), Some(home)) => home.join(rest),
+        _ => PathBuf::from(typed),
     }
 }
 
@@ -343,6 +461,52 @@ mod tests {
         let icon = cx.debug_bounds("title icon").expect("icon drawn");
         assert_eq!(icon.size, gpui::size(gpui::px(16.), gpui::px(16.)));
         assert!(icon.bottom() <= gpui::component::TITLE_BAR_HEIGHT, "{icon:?}");
+    }
+
+    #[gpui::test]
+    fn a_typed_path_opens_its_repository(cx: &mut TestAppContext) {
+        let sb = tt_git_testkit::Sandbox::new();
+        sb.commit_file("a.txt", "a", "first");
+        let window = cx.update(|cx| {
+            crate::init(cx);
+            super::open(None, cx).expect("start window opens")
+        });
+        let mut vcx = VisualTestContext::from_window(window.into(), cx);
+        vcx.run_until_parked();
+        let view = window
+            .update(&mut vcx, |root, _, _| {
+                root.view().clone().downcast::<super::StartView>().unwrap()
+            })
+            .unwrap();
+        vcx.simulate_keystrokes("p");
+        assert_eq!(
+            view.read_with(&vcx, |v, _| v.typed().map(str::to_string)),
+            Some(String::new())
+        );
+        // Not a repository: it says so and keeps the path to fix.
+        let outside = tempfile::tempdir().unwrap();
+        view.update(&mut vcx, |v, _| v.typed = Some(outside.path().display().to_string()));
+        vcx.simulate_keystrokes("enter");
+        assert!(view.read_with(&vcx, |v, _| v.error().is_some() && v.typed().is_some()));
+        // Esc goes back to the list.
+        vcx.simulate_keystrokes("escape");
+        assert_eq!(view.read_with(&vcx, |v, _| v.typed().map(str::to_string)), None);
+        // Typed a character at a time.
+        vcx.simulate_keystrokes("p");
+        vcx.simulate_input("ab");
+        vcx.simulate_keystrokes("backspace");
+        assert_eq!(
+            view.read_with(&vcx, |v, _| v.typed().map(str::to_string)).as_deref(),
+            Some("a")
+        );
+    }
+
+    #[test]
+    fn a_typed_tilde_is_the_home_folder() {
+        let home = tt_git_core::paths::home_dir().unwrap();
+        assert_eq!(super::expand_home("~/src/x"), home.join("src/x"));
+        assert_eq!(super::expand_home("~"), home);
+        assert_eq!(super::expand_home("/abs"), std::path::PathBuf::from("/abs"));
     }
 
     #[test]

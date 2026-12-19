@@ -111,10 +111,13 @@ impl Shell {
                 AppEvent::TestNotification => crate::notify::test(model, cx),
                 AppEvent::OpenRepository => {
                     let model = model.downgrade();
-                    crate::windows::pick_repos(cx, move |result, cx| {
-                        if let Err(e) = result {
+                    crate::windows::pick_repos(cx, move |result, cx| match result {
+                        // The picker didn't open: type the path instead.
+                        Err(e) if crate::windows::is_picker_error(&e) => crate::start::type_path(e, cx),
+                        Err(e) => {
                             let _ = model.update(cx, |m, cx| m.send(tt_git_app::Action::Error(e), cx));
                         }
+                        Ok(_) => {}
                     });
                 }
                 AppEvent::JobProgress(progress) => shell.taskbar.progress(window, *progress, cx),
