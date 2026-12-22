@@ -25,7 +25,7 @@ Plugins written for herdr may ask for `tab` or `zoomed`; tt-git has neither, so 
 overlays. Only one popup can be open at a time.
 
 The pane's border carries its title, and the bottom edge reminds you how to leave it, for example
-`ctrl+\ to leave`.
+`ctrl+\ to leave, alt+z to zoom`.
 
 ## Opening a pane
 
@@ -60,6 +60,19 @@ You can change the keys that leave a pane with `pane_release_keys` in the
   it off the top just like a plain terminal would without a scrollback buffer.
 </Aside>
 
+## Zooming a pane
+
+<kbd>alt+z</kbd> or <kbd>F11</kbd> makes a split or popup pane fill everything above the help bar, and
+the same key puts it back. The program keeps running and gets the new size. An
+[agent](/git/agents/) in the details pane zooms the same way.
+
+Leaving or closing a zoomed split pane brings the other panes back as they were. An overlay fills the
+screen already, so there the key goes to its program.
+
+Some terminals use <kbd>F11</kbd> for their own full screen and never pass it on; use
+<kbd>alt+z</kbd> there. If a program in a pane needs either key, choose others with `pane_zoom_keys`
+in the [configuration file](/configuration/#plugins).
+
 Writing your own pane is covered in [Writing a plugin](/plugins/manifest/#panes).
 
 ## Keys
@@ -68,5 +81,6 @@ Writing your own pane is covered in [Writing a plugin](/plugins/manifest/#panes)
 |---|---|
 | <kbd>:</kbd> <kbd>ctrl+p</kbd> | Command palette, where panes are listed as *Open …* |
 | <kbd>{'ctrl+\\'}</kbd> <kbd>F12</kbd> | Leave the pane (closes an overlay or popup) |
+| <kbd>alt+z</kbd> <kbd>F11</kbd> | Make a split or popup pane fill the screen, and back |
 | <kbd>4</kbd> | Focus a split pane again |
 | any key | Close a split pane whose program has exited |

@@ -167,13 +167,16 @@ Windows). The program draws its own terminal UI and tt-git displays it.
   program while that pane has focus. `ctrl+\` or `F12` gives focus back to
   tt-git and leaves the program running. When the program exits, the pane
   shows its exit status; any key closes it.
-- tt-git has no tabs or zoom, so **`tab`** and **`zoomed`** open as overlays.
+- `alt+z` or `F11` makes a `split` or `popup` fill the area above the help
+  bar, and puts it back. The program's terminal is resized, and doesn't get
+  the key. An `overlay` fills it already, so its program does.
+- tt-git has no tabs and never opens a pane zoomed, so **`tab`** and **`zoomed`** open as overlays.
 
 You can open a pane from the palette (*Open <title>*), with
 `tt-git plugin pane open --plugin ID --entrypoint ID [--placement …]
 [--width …] [--height …] [--env K=V]… [--no-focus]`, or with the socket
 method `plugin.pane.open`. The keys that leave or close a pane are set by
-`[plugins] pane_release_keys`.
+`[plugins] pane_release_keys`, and the ones that zoom it by `pane_zoom_keys`.
 
 ## The CLI
 

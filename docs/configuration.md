@@ -44,6 +44,7 @@ conserve = true                 # on battery fetch every 3x the interval; in bat
 
 [plugins]
 pane_release_keys = ["ctrl+\\", "f12"]   # leave/close plugin panes
+pane_zoom_keys = ["alt+z", "f11"]        # a split or popup pane (or the agent's) fills the screen, and back
 
 [editor]                        # for `e`; both unset by default
 # command = "nvim"              # default: $VISUAL, $EDITOR, git's core.editor, then notepad / vi
