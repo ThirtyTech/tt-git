@@ -75,7 +75,7 @@ conserve = true                   # fetch less on battery, none when saving powe
 
 [plugins]
 pane_release_keys = ["ctrl+\\", "f12"]   # leave or close plugin panes
-pane_zoom_keys = ["alt+z", "f11"]        # make a split or popup pane fill the screen, and back
+pane_zoom_keys = ["ctrl+]", "f11"]       # make a split or popup pane fill the screen, and back
 
 [editor]
 # command = "nvim"   # unset: $VISUAL, $EDITOR, git's core.editor, then notepad / vi
@@ -163,7 +163,7 @@ See [Merged and unmerged](/panes/merged-unmerged/).
 | Setting | Default | What it does |
 |---|---|---|
 | `pane_release_keys` | `["ctrl+\\", "f12"]` | Keys that give focus back to tt-git from a split plugin pane, or close an overlay or popup pane. Written the same way as [key bindings](/configuration/keys/#how-to-write-keys). |
-| `pane_zoom_keys` | `["alt+z", "f11"]` | Keys that make a split or popup pane, or an [agent](/git/agents/) in the details pane, fill everything above the help bar, and put it back. The program in the pane doesn't get these keys; `[]` turns zooming off and gives it all of them. |
+| `pane_zoom_keys` | `["ctrl+]", "f11"]` | Keys that make a split or popup pane, or an [agent](/git/agents/) in the details pane, fill everything above the help bar, and put it back. The program in the pane doesn't get these keys; `[]` turns zooming off and gives it all of them. |
 
 See [Plugin panes](/panes/plugin-panes/).
 

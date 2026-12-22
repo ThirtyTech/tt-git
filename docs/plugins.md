@@ -167,7 +167,7 @@ Windows). The program draws its own terminal UI and tt-git displays it.
   program while that pane has focus. `ctrl+\` or `F12` gives focus back to
   tt-git and leaves the program running. When the program exits, the pane
   shows its exit status; any key closes it.
-- `alt+z` or `F11` makes a `split` or `popup` fill the area above the help
+- `ctrl+]` or `F11` makes a `split` or `popup` fill the area above the help
   bar, and puts it back. The program's terminal is resized, and doesn't get
   the key. An `overlay` fills it already, so its program does.
 - tt-git has no tabs and never opens a pane zoomed, so **`tab`** and **`zoomed`** open as overlays.
