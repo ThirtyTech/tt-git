@@ -9,7 +9,7 @@ use ratatui::widgets::{Block, BorderType, Clear};
 use super::centered;
 use crate::pty_pane::PtyPane;
 use crate::tui_theme::{self, Theme};
-use crate::view::terminal::{TerminalSpot, leave_hint};
+use crate::view::terminal::TerminalSpot;
 
 /// The area this pane occupies given the main area and the details area
 /// (used by split panes).
@@ -21,15 +21,8 @@ pub fn area(pane: &PtyPane, main: Rect, details: Rect) -> Rect {
     }
 }
 
-/// Draws the pane. Returns whether it placed the terminal cursor.
-pub fn draw(
-    pane: &mut PtyPane,
-    frame: &mut Frame,
-    area: Rect,
-    focused: bool,
-    release_hint: &str,
-    theme: &Theme,
-) -> bool {
+/// Draws the pane, `hint` along its bottom. Returns whether it placed the terminal cursor.
+pub fn draw(pane: &mut PtyPane, frame: &mut Frame, area: Rect, focused: bool, hint: &str, theme: &Theme) -> bool {
     frame.render_widget(Clear, area);
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
@@ -38,7 +31,7 @@ pub fn draw(
             format!(" {} ", pane.frame_title()),
             if focused { theme.title_focused } else { theme.title },
         ))
-        .title_bottom(Span::styled(format!(" {} ", leave_hint(release_hint)), theme.muted));
+        .title_bottom(Span::styled(format!(" {hint} "), theme.muted));
     let inner = block.inner(area);
     frame.render_widget(block, area);
 

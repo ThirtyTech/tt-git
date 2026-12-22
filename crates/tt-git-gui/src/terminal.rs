@@ -19,7 +19,7 @@ use gpui::{
 use tt_git_app::App;
 use tt_git_app::panes::PaneId;
 use tt_git_app::pty_pane::{self, PtyButton, PtyMouse, PtyMouseAction, PtyPane};
-use tt_git_app::view::terminal::{TerminalSpot, leave_hint};
+use tt_git_app::view::terminal::TerminalSpot;
 use tt_git_app::view::{StyleRole, TextSpan};
 
 use crate::dialogs::DialogCx;
@@ -46,8 +46,9 @@ pub fn grid_id(pane: tt_git_app::pty_pane::PaneId) -> SharedString {
 pub fn split(cx: &mut PaneCx) -> Option<AnyElement> {
     let (ui, focused) = (cx.ui, cx.focused);
     set_cell_size(cx.app, ui);
-    let hint = leave_hint(&cx.app.release_hint());
+    let (release, zoom) = (cx.app.release_hint(), cx.app.pane_zoom_hint());
     let pane = cx.app.split_pane()?;
+    let hint = pane.hint_text(&release, &zoom);
     let title = vec![
         TextSpan::plain(pane.frame_title()),
         TextSpan::new(format!("  {hint}"), StyleRole::Muted),
@@ -67,7 +68,7 @@ pub fn floating(cx: &mut DialogCx) -> Vec<AnyElement> {
     let ui = cx.ui;
     set_cell_size(cx.app, ui);
     let main = ui.fit(MAIN);
-    let release = cx.app.release_hint();
+    let (release, zoom) = (cx.app.release_hint(), cx.app.pane_zoom_hint());
     let panes = cx.app.plugin_panes_mut();
     let top = panes.iter().rposition(PtyPane::is_modal);
     panes
@@ -77,7 +78,7 @@ pub fn floating(cx: &mut DialogCx) -> Vec<AnyElement> {
         .map(|(i, pane)| {
             let focused = Some(i) == top;
             let spot = pane.spot(cells(main.cols), cells(main.rows));
-            let hint = pane.leave_text(&release);
+            let hint = pane.hint_text(&release, &zoom);
             let body = floating_box(ui, pane, focused, &hint);
             match spot {
                 TerminalSpot::Centered { cols, rows } => overlay::centered(
@@ -422,6 +423,51 @@ mod tests {
         assert_eq!(gui.read(|app| app.plugin_panes().len()), 1);
         gui.press("4");
         assert_eq!(gui.read(|app| app.focus()), PaneId::Details);
+    }
+
+    #[gpui::test]
+    fn the_zoom_key_makes_a_split_pane_fill_the_window(cx: &mut TestAppContext) {
+        let sb = sandbox("split", "");
+        let (mut gui, id) = open(cx, &sb);
+        let small = fit(&gui, id);
+        // Through the window's own key dispatch.
+        gui.keystrokes("alt-z");
+        gui.draw();
+        let main = gui.shell.read_with(&gui.cx, |shell, _| shell.ui().fit(MAIN));
+        let big = fit(&gui, id);
+        // Its frame and title take a few lines.
+        assert!(
+            big.rows > small.rows && big.rows + 4 >= main.rows && big.cols + 4 >= main.cols,
+            "{small:?} to {big:?} in {main:?}"
+        );
+        assert_eq!(gui.read(|app| pane(app).size()), (big.rows as u16, big.cols as u16));
+        // Keys still go to the process.
+        type_line(&mut gui, "HEAD");
+        until(&mut gui, "the answer", |app| {
+            pane(app).screen_text().contains(" commit ")
+        });
+        gui.press("f11");
+        gui.draw();
+        assert_eq!(fit(&gui, id), small);
+        assert_eq!(gui.read(|app| pane(app).size()), (small.rows as u16, small.cols as u16));
+    }
+
+    #[gpui::test]
+    fn the_zoom_key_makes_a_popup_fill_the_window(cx: &mut TestAppContext) {
+        let sb = sandbox("popup", "width = 40\nheight = 12\n");
+        let (mut gui, id) = open(cx, &sb);
+        let small = fit(&gui, id);
+        gui.press("alt+z");
+        gui.draw();
+        let main = gui.shell.read_with(&gui.cx, |shell, _| shell.ui().fit(MAIN));
+        let big = fit(&gui, id);
+        assert!(
+            big.cols + 2 >= main.cols && big.rows + 2 >= main.rows,
+            "{big:?} in {main:?}"
+        );
+        gui.press("alt+z");
+        gui.draw();
+        assert_eq!(fit(&gui, id), small);
     }
 
     #[gpui::test]

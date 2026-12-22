@@ -349,6 +349,10 @@ pub struct App {
     panes: Vec<crate::pty_pane::PtyPane>,
     next_pane_id: u64,
     release_keys: Vec<KeyCombo>,
+    pane_zoom_keys: Vec<KeyCombo>,
+    /// The zoom to go back to while a split plugin pane is fullscreen by
+    /// its zoom key; any other zoom change drops it.
+    zoom_before_pane: Option<Zoom>,
     /// (main, details) areas from the last frame, for sizing new panes.
     layout_rects: (Rect, Rect),
     /// The front end's cell (width, height) in `layout_rects`' units.
@@ -418,12 +422,9 @@ impl App {
     ) -> Result<(Self, UnboundedReceiver<Action>), KeymapError> {
         let (tx, rx) = mpsc::unbounded_channel();
         let keymap = config.keymap()?;
-        let release_keys = config
-            .plugins
-            .pane_release_keys
-            .iter()
-            .filter_map(|k| k.parse().ok())
-            .collect();
+        let parse_keys = |keys: &[String]| keys.iter().filter_map(|k| k.parse().ok()).collect();
+        let release_keys = parse_keys(&config.plugins.pane_release_keys);
+        let pane_zoom_keys = parse_keys(&config.plugins.pane_zoom_keys);
         let mut graph = GraphPane::new(clock.clone());
         graph.max_lanes = config.graph.max_lanes;
         graph.dates = config.graph.dates;
@@ -498,6 +499,8 @@ impl App {
             panes: Vec::new(),
             next_pane_id: 1,
             release_keys,
+            pane_zoom_keys,
+            zoom_before_pane: None,
             // A guess in terminal cells until the first frame reports the
             // real areas; `cell_size` stays 1×1 until a front end sets it.
             layout_rects: (Rect::new(0, 0, 120, 40), Rect::new(0, 0, 80, 15)),
@@ -682,6 +685,7 @@ impl App {
     /// for the file list beside the diff.
     fn set_zoom(&mut self, zoom: Zoom) {
         self.zoom = zoom;
+        self.zoom_before_pane = None;
         self.details.set_files_beside(zoom == Zoom::Full(PaneId::Details));
     }
 

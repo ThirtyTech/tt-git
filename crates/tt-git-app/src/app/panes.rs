@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use tt_git_plugin::manifest::{Dimension, Placement};
 
-use super::App;
+use super::{App, Zoom};
 use crate::keymap::KeyCombo;
 use crate::panes::PaneId;
 use crate::pty_pane::{self, PtyPane};
@@ -66,6 +66,7 @@ impl App {
         )?;
         if pane.placement == Placement::Split {
             // One split at a time: it takes the details pane's place.
+            self.unzoom_split_pane();
             self.panes.retain(|p| p.placement != Placement::Split);
             self.details_open = true;
             if req.focus {
@@ -78,6 +79,9 @@ impl App {
 
     pub fn close_pane(&mut self, id: pty_pane::PaneId) -> bool {
         self.editor_pane_closing(id);
+        if self.panes.iter().any(|p| p.id == id && p.placement == Placement::Split) {
+            self.unzoom_split_pane();
+        }
         let before = self.panes.len();
         self.panes.retain(|p| p.id != id);
         // A split pane may have been covering details.
@@ -147,9 +151,50 @@ impl App {
         self.release_keys.contains(&key)
     }
 
+    /// Makes the focused split or popup pane fill the area above the help
+    /// bar, or puts it back. Returns false when neither has the keys: an
+    /// overlay fills it already.
+    fn toggle_pane_zoom(&mut self) -> bool {
+        if let Some(pane) = self.top_modal_pane() {
+            let popup = pane.placement == Placement::Popup;
+            pane.zoomed ^= popup;
+            return popup;
+        }
+        if self.focus != PaneId::Details || !self.has_split_pane() {
+            return false;
+        }
+        if !self.unzoom_split_pane() {
+            let before = match self.zoom {
+                Zoom::Full(PaneId::Details) => {
+                    self.set_zoom(Zoom::Off);
+                    return true;
+                }
+                // Another pane fullscreen would hide this one again.
+                Zoom::Full(_) => Zoom::Off,
+                zoom => zoom,
+            };
+            self.set_zoom(Zoom::Full(PaneId::Details));
+            self.zoom_before_pane = Some(before);
+        }
+        true
+    }
+
+    /// Goes back to the zoom from before a split pane's zoom key. Returns
+    /// whether there was one.
+    pub(super) fn unzoom_split_pane(&mut self) -> bool {
+        let before = self.zoom_before_pane.take();
+        if let Some(zoom) = before {
+            self.set_zoom(zoom);
+        }
+        before.is_some()
+    }
+
     /// Routes a key to a focused plugin pane. Returns whether it was taken.
     pub(super) fn pane_key(&mut self, key: KeyCombo) -> bool {
         if self.editor_pane_key(key) {
+            return true;
+        }
+        if self.pane_zoom_keys.contains(&key) && self.toggle_pane_zoom() {
             return true;
         }
         let release = self.is_release_key(key);
@@ -169,6 +214,7 @@ impl App {
                 if exited {
                     self.close_pane(id);
                 }
+                self.unzoom_split_pane();
                 self.focus = PaneId::Graph;
                 self.settle_focus(PaneId::Details);
                 self.refresh_details(false);
@@ -214,6 +260,11 @@ impl App {
     /// The key that leaves a plugin pane, displayed.
     pub fn release_hint(&self) -> String {
         self.release_keys.first().map(ToString::to_string).unwrap_or_default()
+    }
+
+    /// The key that zooms a plugin pane, displayed; empty when none is set.
+    pub fn pane_zoom_hint(&self) -> String {
+        self.pane_zoom_keys.first().map(ToString::to_string).unwrap_or_default()
     }
 
     /// `plugin.pane.*` and `popup.close` socket methods.

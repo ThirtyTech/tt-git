@@ -114,12 +114,17 @@ impl Default for BranchesConfig {
 pub struct PluginsConfig {
     /// Keys that leave (and, for overlays/popups, close) a plugin pane.
     pub pane_release_keys: Vec<String>,
+    /// Keys that make a split or popup pane fill the area above the help
+    /// bar, and put it back.
+    pub pane_zoom_keys: Vec<String>,
 }
 
 impl Default for PluginsConfig {
     fn default() -> Self {
         Self {
             pane_release_keys: vec!["ctrl+\\".into(), "f12".into()],
+            // Some terminals keep f11 for themselves, so it isn't the first.
+            pane_zoom_keys: vec!["alt+z".into(), "f11".into()],
         }
     }
 }
@@ -891,13 +896,15 @@ mod tests {
     #[test]
     fn shared_file_can_set_anything() {
         let shared = "[editor]\ncommand = \"repo {file}\"\n[agent]\ncommand = \"repo-agent\"\n\
-                      [plugins]\npane_release_keys = [\"f11\"]\n\
+                      [plugins]\npane_release_keys = [\"f11\"]\npane_zoom_keys = [\"f10\"]\n\
                       [[keys.command]]\nkey = \"ctrl+o\"\ntype = \"plugin_action\"\ncommand = \"a.b.c\"\n";
         let (dir, global) = layers(Some("[editor]\ncommand = \"mine {file}\"\n"), Some(shared), None);
         let cfg = for_repo(&dir, &global).unwrap();
         assert_eq!(cfg.editor.command.as_deref(), Some("repo {file}"));
         assert_eq!(cfg.agent.command, "repo-agent");
         assert_eq!(cfg.plugins.pane_release_keys, ["f11"]);
+        assert_eq!(cfg.plugins.pane_zoom_keys, ["f10"]);
+        assert_eq!(PluginsConfig::default().pane_zoom_keys, ["alt+z", "f11"]);
         assert_eq!(cfg.keys.command.len(), 1);
     }
 

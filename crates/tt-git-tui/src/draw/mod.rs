@@ -119,10 +119,11 @@ fn draw_app(app: &mut App, frame: &mut Frame, hits: &mut Hits) {
 /// there is one. Returns whether it did.
 fn draw_split_pane(app: &mut App, frame: &mut Frame, details: Rect, theme: &Theme) -> bool {
     let focused = app.focus() == PaneId::Details;
-    let hint = app.release_hint();
+    let (release, zoom) = (app.release_hint(), app.pane_zoom_hint());
     let Some(pane) = app.split_pane() else {
         return false;
     };
+    let hint = pane.hint_text(&release, &zoom);
     if pty::draw(pane, frame, details, focused, &hint, theme) {
         app.set_cursor_shown();
     }
@@ -131,12 +132,13 @@ fn draw_split_pane(app: &mut App, frame: &mut Frame, details: Rect, theme: &Them
 
 /// Draws the floating plugin panes, the topmost focused.
 fn draw_modal_panes(app: &mut App, frame: &mut Frame, main: Rect, details: Rect, theme: &Theme) {
-    let hint = app.release_hint();
+    let (release, zoom) = (app.release_hint(), app.pane_zoom_hint());
     let panes = app.plugin_panes_mut();
     let top = panes.iter().rposition(|p| p.is_modal());
     let mut cursor = false;
     for (i, pane) in panes.iter_mut().enumerate().filter(|(_, p)| p.is_modal()) {
         let area = pty::area(pane, main, details);
+        let hint = pane.hint_text(&release, &zoom);
         cursor |= pty::draw(pane, frame, area, Some(i) == top, &hint, theme);
     }
     if cursor {

@@ -108,22 +108,28 @@ impl PtyPane {
         }
     }
 
-    /// What the pane says about leaving it: [`leave_hint`], or for an
-    /// editor's pane that quitting the editor does.
-    pub fn leave_text(&self, release_hint: &str) -> String {
-        match &self.editor {
-            Some(run) => format!("quit {} to come back", run.program),
-            None => leave_hint(release_hint),
+    /// What the pane says about its keys: how to leave it ([`leave_hint`],
+    /// or for an editor's pane that quitting the editor does), and how to
+    /// zoom it unless it's always the whole area or `zoom_hint` is empty.
+    pub fn hint_text(&self, release_hint: &str, zoom_hint: &str) -> String {
+        if let Some(run) = &self.editor {
+            return format!("quit {} to come back", run.program);
+        }
+        let leave = leave_hint(release_hint);
+        match self.placement {
+            Placement::Split | Placement::Popup if !zoom_hint.is_empty() => format!("{leave}, {zoom_hint} to zoom"),
+            _ => leave,
         }
     }
 
     /// Where the pane goes, in an area under the help bar of `cols` by
     /// `rows` cells. A popup's size is the manifest's (cells or a share of
-    /// the area), four fifths of the area by default.
+    /// the area), four fifths of the area by default; zoomed, it's the
+    /// whole area.
     pub fn spot(&self, cols: u16, rows: u16) -> TerminalSpot {
         match self.placement {
             Placement::Split => TerminalSpot::Details,
-            Placement::Popup => {
+            Placement::Popup if !self.zoomed => {
                 let w = self.width.as_ref().map_or(cols * 4 / 5, |d| d.resolve(cols));
                 let h = self.height.as_ref().map_or(rows * 4 / 5, |d| d.resolve(rows));
                 TerminalSpot::Centered {

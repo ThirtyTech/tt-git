@@ -55,6 +55,8 @@ pub struct PtyPane {
     pub placement: Placement,
     pub width: Option<Dimension>,
     pub height: Option<Dimension>,
+    /// A popup fills the area above the help bar instead of its own size.
+    pub zoomed: bool,
     parser: Arc<Mutex<vt100::Parser>>,
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
     master: Box<dyn MasterPty + Send>,
@@ -292,6 +294,7 @@ impl PtyPane {
             placement: meta.placement,
             width: meta.width,
             height: meta.height,
+            zoomed: false,
             parser,
             writer,
             master: pty.master,

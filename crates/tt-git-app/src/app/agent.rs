@@ -159,6 +159,7 @@ impl App {
             self.ctx.clone(),
         )?;
         // One split at a time: it takes the details pane's place.
+        self.unzoom_split_pane();
         self.panes
             .retain(|p| p.placement != tt_git_plugin::manifest::Placement::Split);
         self.panes.push(pane);
