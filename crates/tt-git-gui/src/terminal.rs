@@ -431,7 +431,7 @@ mod tests {
         let (mut gui, id) = open(cx, &sb);
         let small = fit(&gui, id);
         // Through the window's own key dispatch.
-        gui.keystrokes("alt-z");
+        gui.keystrokes("ctrl-]");
         gui.draw();
         let main = gui.shell.read_with(&gui.cx, |shell, _| shell.ui().fit(MAIN));
         let big = fit(&gui, id);
@@ -457,7 +457,7 @@ mod tests {
         let sb = sandbox("popup", "width = 40\nheight = 12\n");
         let (mut gui, id) = open(cx, &sb);
         let small = fit(&gui, id);
-        gui.press("alt+z");
+        gui.press("ctrl+]");
         gui.draw();
         let main = gui.shell.read_with(&gui.cx, |shell, _| shell.ui().fit(MAIN));
         let big = fit(&gui, id);
@@ -465,7 +465,7 @@ mod tests {
             big.cols + 2 >= main.cols && big.rows + 2 >= main.rows,
             "{big:?} in {main:?}"
         );
-        gui.press("alt+z");
+        gui.press("ctrl+]");
         gui.draw();
         assert_eq!(fit(&gui, id), small);
     }

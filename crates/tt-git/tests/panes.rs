@@ -137,32 +137,32 @@ fn zoom_key_makes_a_split_pane_fullscreen_and_back() {
     let mut t = TestDriver::with_plugins(Config::default(), &sb, Path::new(BIN));
     t.press(":").type_text("open board").press("enter");
     until(&mut t, "split prompt", |t| pane_text(t).contains("hello pane"));
-    assert!(t.screen().contains("to leave, alt+z to zoom"), "{}", t.screen());
+    assert!(t.screen().contains("to leave, ctrl+] to zoom"), "{}", t.screen());
     let small = t.app().plugin_panes()[0].size();
 
-    t.press("alt+z");
+    t.press("ctrl+]");
     assert_eq!(t.app().zoom(), Zoom::Full(PaneId::Details));
     let big = t.app().plugin_panes()[0].size();
     assert!(big.0 > small.0, "{small:?} to {big:?}");
     t.type_text("hi").press("enter");
     until(&mut t, "echo", |t| pane_text(t).contains("you typed: hi"));
-    t.press("alt+z");
+    t.press("ctrl+]");
     assert_eq!(t.app().zoom(), Zoom::Off);
     assert_eq!(t.app().plugin_panes()[0].size(), small);
 
     // Leaving it shows the other panes again, and keeps it running.
-    t.press("alt+z").press("f12");
+    t.press("ctrl+]").press("f12");
     assert_eq!((t.app().zoom(), t.app().focus()), (Zoom::Off, PaneId::Graph));
     assert_eq!(t.app().plugin_panes().len(), 1);
 
     // Outside the pane the key isn't taken.
-    t.press("alt+z");
+    t.press("ctrl+]");
     assert_eq!(t.app().zoom(), Zoom::Off);
 
     // A finished pane still zooms; closing it puts the layout back.
     t.press("4").type_text("q").press("enter");
     until(&mut t, "exit shown", |t| t.app().plugin_panes()[0].exited.is_some());
-    t.press("alt+z");
+    t.press("ctrl+]");
     assert_eq!(t.app().plugin_panes().len(), 1);
     assert_eq!(t.app().zoom(), Zoom::Full(PaneId::Details));
     t.press("x");
@@ -178,7 +178,7 @@ fn zoom_key_goes_to_an_overlay() {
     until(&mut t, "pane prompt", |t| pane_text(t).contains("hello pane"));
     t.render();
     assert!(!t.screen().contains("to zoom"), "it fills the screen already");
-    t.press("alt+z");
+    t.press("ctrl+]");
     assert!(!t.app().plugin_panes()[0].zoomed);
     t.press("f12");
 }

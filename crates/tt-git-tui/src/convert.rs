@@ -25,6 +25,9 @@ pub fn key_combo(key: &KeyEvent) -> KeyCombo {
         TermKeyCode::Delete => KeyCode::Delete,
         TermKeyCode::Insert => KeyCode::Insert,
         TermKeyCode::F(n) => KeyCode::F(n),
+        TermKeyCode::Char(c) if !cfg!(windows) && key.modifiers == TermModifiers::CONTROL => {
+            KeyCode::Char(unix_ctrl_char(c))
+        }
         TermKeyCode::Char(c) => KeyCode::Char(c),
         TermKeyCode::Esc => KeyCode::Esc,
         _ => KeyCode::Null,
@@ -42,10 +45,40 @@ pub fn key_combo(key: &KeyEvent) -> KeyCombo {
     KeyCombo::new(code, modifiers)
 }
 
+/// The key behind a ctrl+digit from a Unix terminal. ctrl+\ and ctrl+] send
+/// the same bytes as ctrl+4 and ctrl+5, and crossterm reports the digits.
+fn unix_ctrl_char(c: char) -> char {
+    match c {
+        '4' => '\\',
+        '5' => ']',
+        c => c,
+    }
+}
+
 pub fn rect(r: geom::Rect) -> ratatui::layout::Rect {
     ratatui::layout::Rect::new(r.x, r.y, r.width, r.height)
 }
 
 pub fn geom_rect(r: ratatui::layout::Rect) -> geom::Rect {
     geom::Rect::new(r.x, r.y, r.width, r.height)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_keys_for_plugin_panes_arrive_as_they_are_written() {
+        // What crossterm reports for the bytes 0x1c and 0x1d on Unix; Windows
+        // reports the keys themselves.
+        let (leave, zoom) = if cfg!(windows) { ('\\', ']') } else { ('4', '5') };
+        let pressed = |c| key_combo(&KeyEvent::new(TermKeyCode::Char(c), TermModifiers::CONTROL));
+        assert_eq!(pressed(leave), "ctrl+\\".parse().unwrap());
+        assert_eq!(pressed(zoom), "ctrl+]".parse().unwrap());
+    }
+
+    #[test]
+    fn unix_ctrl_digits_are_the_keys_that_share_their_bytes() {
+        assert_eq!(['4', '5', '6', 'a'].map(unix_ctrl_char), ['\\', ']', '6', 'a']);
+    }
 }

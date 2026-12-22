@@ -108,7 +108,7 @@ fn a_terminal_editor_runs_in_a_pane_and_reports_back(cx: &mut TestAppContext) {
             p.entrypoint.clone(),
             p.is_modal(),
             p.frame_title(),
-            p.hint_text("f12", "alt+z"),
+            p.hint_text("f12", "ctrl+]"),
         )
     });
     assert_eq!((plugin.as_str(), entrypoint.as_str()), (BUILTIN, EDITOR_PANE));

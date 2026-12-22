@@ -124,7 +124,7 @@ impl Default for PluginsConfig {
         Self {
             pane_release_keys: vec!["ctrl+\\".into(), "f12".into()],
             // Some terminals keep f11 for themselves, so it isn't the first.
-            pane_zoom_keys: vec!["alt+z".into(), "f11".into()],
+            pane_zoom_keys: vec!["ctrl+]".into(), "f11".into()],
         }
     }
 }
@@ -904,7 +904,7 @@ mod tests {
         assert_eq!(cfg.agent.command, "repo-agent");
         assert_eq!(cfg.plugins.pane_release_keys, ["f11"]);
         assert_eq!(cfg.plugins.pane_zoom_keys, ["f10"]);
-        assert_eq!(PluginsConfig::default().pane_zoom_keys, ["alt+z", "f11"]);
+        assert_eq!(PluginsConfig::default().pane_zoom_keys, ["ctrl+]", "f11"]);
         assert_eq!(cfg.keys.command.len(), 1);
     }
 
