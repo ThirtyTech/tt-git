@@ -158,6 +158,15 @@ impl TestDriver {
         &mut self.app
     }
 
+    /// Focuses `pane` with its number key, unless it's focused already:
+    /// the number would zoom it then.
+    pub fn focus(&mut self, pane: PaneId) -> &mut Self {
+        if self.app.focus() != pane {
+            self.press(&pane.number().to_string());
+        }
+        self
+    }
+
     /// Presses one key, written like a config binding (`"j"`, `"ctrl+c"`, `"enter"`).
     pub fn press(&mut self, key: &str) -> &mut Self {
         let combo: KeyCombo = key.parse().unwrap_or_else(|e| panic!("{e}"));

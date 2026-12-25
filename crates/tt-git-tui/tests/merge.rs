@@ -12,7 +12,7 @@ fn conflicting() -> Sandbox {
 }
 
 fn select_branch(t: &mut TestDriver, name: &str) {
-    t.press("3").press("g");
+    t.focus(PaneId::Branches).press("g");
     let idx = t.app().branches().visible().position(|b| b.name == name).unwrap();
     for _ in 0..idx {
         t.press("j");
@@ -90,7 +90,7 @@ fn cherry_pick_from_graph() {
 
 /// Moves the graph selection to the commit whose summary is `summary`.
 fn select_commit(t: &mut TestDriver, summary: &str) {
-    t.press("1").press("g");
+    t.focus(PaneId::Graph).press("g");
     let idx = t
         .app()
         .graph()
@@ -175,7 +175,7 @@ fn revert_conflict_continues_from_status() {
     assert!(t.pane_title(PaneId::Status).contains("REVERTING"));
 
     sb.write("f.txt", "one\n");
-    t.press("2").press("ctrl+r").press("g").press("space");
+    t.focus(PaneId::Status).press("ctrl+r").press("g").press("space");
     t.press("C");
     assert!(t.app().error().is_none(), "{:?}", t.app().error());
     assert!(!t.pane_title(PaneId::Status).contains("REVERTING"));
@@ -237,7 +237,7 @@ fn range_selection_ends_with_v_or_esc() {
     sb.commit("one");
     sb.commit("two");
     let mut t = TestDriver::new(&sb);
-    t.press("1").press("v").press("j");
+    t.press("v").press("j");
     assert_eq!(t.app().graph().selected_range(), Some((0, 1)));
     t.press("v");
     assert!(!t.app().graph().has_range());
@@ -266,7 +266,7 @@ fn cherry_pick_range_refuses_merge_commits() {
     sb.merge("topic");
     let before = sb.rev_parse("HEAD");
     let mut t = TestDriver::new(&sb);
-    t.press("1").press("v").press("j").press("C");
+    t.press("v").press("j").press("C");
     let notice = t.app().notice().unwrap_or_default().to_string();
     assert!(notice.contains("can't apply merges"), "{notice}");
     assert_eq!(sb.rev_parse("HEAD"), before);
@@ -289,7 +289,7 @@ fn cherry_pick_range_continues_after_a_conflict() {
     assert!(t.pane_title(PaneId::Status).contains("CHERRY-PICKING"));
 
     sb.write("f.txt", "resolved\n");
-    t.press("2").press("ctrl+r").press("g").press("space");
+    t.focus(PaneId::Status).press("ctrl+r").press("g").press("space");
     t.press("C");
     assert!(t.app().error().is_none(), "{:?}", t.app().error());
     assert!(!t.pane_title(PaneId::Status).contains("CHERRY-PICKING"));

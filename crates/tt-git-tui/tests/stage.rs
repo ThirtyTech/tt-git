@@ -27,7 +27,7 @@ fn index(sb: &Sandbox, path: &str) -> String {
 }
 
 fn open(t: &mut TestDriver, path: &str) {
-    t.press("2");
+    t.focus(PaneId::Status);
     let idx = t
         .app()
         .status()

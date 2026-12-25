@@ -225,7 +225,8 @@ switches it to the same view without going fullscreen, with the files listed
 below the diff.
 
 `+` zooms whichever layout you use: the focused pane (details, or else the
-graph) fills the screen, and the next `+` goes back. `space` in a fullscreen
+graph) fills the screen, and the next `+` goes back. The focused pane's own
+number (`1`–`4`) does the same. `space` in a fullscreen
 graph opens details below it at full width and closes it again. While the
 status pane is hidden, the graph's bottom border sums up the branch, its
 upstream and the changed files. From the
@@ -262,7 +263,7 @@ Write keys as `q`, `Q`, `shift+q`, `ctrl+c`, `alt+enter`, `shift+tab`,
 | Command | Default | Context |
 |---|---|---|
 | `quit`, `help`, `palette` | `q` `ctrl+c`, `?`, `:` `ctrl+p` | global |
-| `focus_graph`, `focus_status`, `focus_branches`, `focus_details`, `focus_next`, `focus_prev` | `1`–`4`, `tab`, `shift+tab` | global |
+| `focus_graph`, `focus_status`, `focus_branches`, `focus_details`, `focus_next`, `focus_prev` | `1`–`4` (in the pane it focuses, the key does `zoom`), `tab`, `shift+tab` | global |
 | `focus_left`, `focus_down`, `focus_up`, `focus_right` | `ctrl+h`, `ctrl+j`, `ctrl+k`, `ctrl+l` | global |
 | `zoom` | `+` | global |
 | `expand_details` | `enter` | graph |

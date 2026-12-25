@@ -227,7 +227,7 @@ mod tests {
         assert!(after >= before + 100, "status grew: {before} then {after}");
 
         // Details takes their place, then gives it back: the drag is kept.
-        gui.press_all(&["1", "space"]);
+        gui.press("space");
         assert!(gui.read(|app| app.pane_area(PaneId::Status).is_none()));
         gui.press("space");
         assert_eq!(width(&gui, PaneId::Status), after);

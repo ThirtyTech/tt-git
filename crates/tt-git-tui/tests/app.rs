@@ -1,6 +1,7 @@
 use tt_git_testkit::{Sandbox, TestDriver};
 use tt_git_tui::Config;
 use tt_git_tui::app::Zoom;
+use tt_git_tui::keymap::Command;
 use tt_git_tui::panes::{DateStyle, DetailsSubject, GraphScope, PaneId, TextPos};
 
 #[test]
@@ -569,7 +570,7 @@ fn zoom_puts_the_graph_fullscreen_and_back() {
     let normal_graph = t.app().pane_area(PaneId::Graph).unwrap();
 
     // One `+` from the graph fills the screen, even with details open.
-    t.press("space").press("1").press("+");
+    t.press("space").press("+");
     assert_eq!(t.app().zoom(), Zoom::Full(PaneId::Graph));
     assert_eq!(t.app().focus(), PaneId::Graph);
     let graph = t.app().pane_area(PaneId::Graph).unwrap();
@@ -710,6 +711,57 @@ fn zoom_from_details_goes_straight_to_fullscreen() {
     t.press("+");
     assert_eq!(t.app().zoom(), Zoom::Off);
     assert_eq!(t.app().focus(), PaneId::Details);
+}
+
+#[test]
+fn a_focused_panes_number_zooms_like_plus() {
+    for number in ["1", "2", "3", "4"] {
+        let sb = Sandbox::new();
+        let mut plus = TestDriver::new(&sb);
+        let mut again = TestDriver::new(&sb);
+        // Start from another pane, so the first press only focuses.
+        if number == "1" {
+            plus.press("tab");
+            again.press("tab");
+        }
+        plus.press(number);
+        again.press(number);
+        assert_eq!(again.app().zoom(), Zoom::Off, "{number} focuses first");
+
+        plus.press("+");
+        again.press(number);
+        assert_ne!(again.app().zoom(), Zoom::Off, "{number} again zooms");
+        assert_eq!(again.app().zoom(), plus.app().zoom(), "{number}");
+        assert_eq!(again.app().focus(), plus.app().focus(), "{number}");
+        assert_eq!(again.screen(), plus.screen(), "{number}");
+    }
+}
+
+#[test]
+fn a_zoomed_panes_number_goes_back() {
+    let sb = Sandbox::new();
+    let mut t = TestDriver::new(&sb);
+    for (number, zoom) in [
+        ("1", Zoom::Full(PaneId::Graph)),
+        ("2", Zoom::Status),
+        ("4", Zoom::Full(PaneId::Details)),
+    ] {
+        if number != "1" {
+            t.press(number);
+        }
+        t.press(number);
+        assert_eq!(t.app().zoom(), zoom);
+        t.press(number);
+        assert_eq!(t.app().zoom(), Zoom::Off, "{number}");
+    }
+}
+
+#[test]
+fn asking_for_the_focused_pane_without_its_key_does_not_zoom() {
+    let sb = Sandbox::new();
+    let mut t = TestDriver::new(&sb);
+    t.send(tt_git_tui::Action::Command(Command::FocusGraph));
+    assert_eq!((t.app().zoom(), t.app().focus()), (Zoom::Off, PaneId::Graph));
 }
 
 #[test]
