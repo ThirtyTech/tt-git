@@ -195,4 +195,20 @@ mod tests {
         gui.keystrokes("tab");
         assert_eq!(gui.read(|app| app.focus()), PaneId::Graph);
     }
+
+    #[gpui::test]
+    fn quit_in_a_drawn_menu_closes_only_its_window(cx: &mut TestAppContext) {
+        if !super::DRAWS_MENUS {
+            return;
+        }
+        let (a, b) = (Sandbox::new(), Sandbox::new());
+        a.commit_file("a.txt", "a", "first");
+        b.commit_file("b.txt", "b", "first");
+        let other = Gui::open(cx, &a);
+        let mut gui = Gui::open(cx, &b);
+        click(&mut gui, "menu tt-git");
+        click(&mut gui, "menu item Quit");
+        assert!(!gui.is_open());
+        assert!(other.is_open(), "the other window stays");
+    }
 }

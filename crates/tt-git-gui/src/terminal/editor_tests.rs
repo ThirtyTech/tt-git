@@ -250,7 +250,45 @@ fn closing_the_window_with_no_editor_running_just_closes(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn quit_asks_first_while_an_editor_runs(cx: &mut TestAppContext) {
+fn the_menus_quit_asks_only_about_its_own_windows_editor(cx: &mut TestAppContext) {
+    use crate::menus::Quit;
+    let (a, b, c) = (sandbox(), sandbox(), sandbox());
+    let mut editing = Gui::with_config(cx, &a, fake_editor_config());
+    open_editor(&mut editing);
+    let mut other = Gui::open(cx, &b);
+    let staying = Gui::open(cx, &c);
+
+    // The editor is in another window: nothing to ask.
+    other.cx.dispatch_action(Quit);
+    other.draw();
+    assert!(!cx.has_pending_prompt());
+    assert!(!other.is_open());
+    assert!(editing.is_open());
+    assert!(editing.read(App::editor_running));
+
+    editing.cx.dispatch_action(Quit);
+    editing.draw();
+    let (message, _) = cx.pending_prompt().expect("a prompt");
+    assert_eq!(message, "An editor is still running");
+    // Quit again, or the close button, doesn't ask twice.
+    editing.cx.dispatch_action(Quit);
+    assert!(!editing.cx.simulate_close());
+    cx.simulate_prompt_answer("Cancel");
+    editing.draw();
+    assert!(!cx.has_pending_prompt());
+    assert!(editing.is_open());
+    assert!(editing.read(App::editor_running));
+
+    editing.cx.dispatch_action(Quit);
+    editing.draw();
+    cx.simulate_prompt_answer(crate::shell::CLOSE);
+    cx.run_until_parked();
+    assert!(!editing.is_open(), "closed, ending the editor");
+    assert!(staying.is_open());
+}
+
+#[gpui::test]
+fn quitting_the_whole_app_asks_first_while_an_editor_runs(cx: &mut TestAppContext) {
     let sb = sandbox();
     let mut gui = Gui::with_config(cx, &sb, fake_editor_config());
     open_editor(&mut gui);

@@ -31,7 +31,8 @@ gpui::actions!(
         About,
         /// Looks for a newer release and offers to install it.
         CheckForUpdates,
-        /// Quits every window, as the quit key does in each.
+        /// Closes the window it's sent to, as the quit key does there. The
+        /// app quits when its last window closes.
         Quit
     ]
 );
@@ -267,17 +268,30 @@ pub fn install(specs: &[MenuSpec], cx: &mut App) {
     cx.set_global(Installed(specs.to_vec()));
 }
 
-/// Registers what the menus need app-wide: [`Quit`], which works with no
-/// window focused.
+/// Registers what the menus need app-wide: [`Quit`] when no shell took it
+/// (the start window is active, or no window is, with macOS's menu bar).
 pub fn init(cx: &mut App) {
-    // Deferred: it's dispatched while the active window is being updated,
-    // and each window is updated in turn.
-    cx.on_action(|_: &Quit, cx| cx.defer(quit_all));
+    // Deferred: it's dispatched while the active window is being updated.
+    cx.on_action(|_: &Quit, cx| cx.defer(quit_active));
 }
 
-/// Sends every window the quit command, so each closes as its quit key
-/// would close it; GPUI quits once the last one has. With no tt-git
-/// window, quits at once. While a terminal editor runs in any window
+/// Closes the active window, leaving the others open. With none active,
+/// there's no one window to close: quits them all.
+fn quit_active(cx: &mut App) {
+    let Some(active) = cx.active_window() else {
+        quit_all(cx);
+        return;
+    };
+    let shell = shells(cx).into_iter().find(|(w, _)| *w == active).map(|(_, s)| s);
+    let _ = active.update(cx, |_, window, cx| match shell {
+        Some(shell) => shell.update(cx, |shell, cx| shell.quit(&Quit, window, cx)),
+        None => window.remove_window(),
+    });
+}
+
+/// Quits the whole app, to restart it after an update: sends every window
+/// the quit command, so each closes as its quit key would close it; GPUI
+/// quits once the last one has. With no tt-git window, quits at once. While a terminal editor runs in any window
 /// (quitting would end it and lose what it hasn't saved), asks first in
 /// that window, as closing it would.
 pub(crate) fn quit_all(cx: &mut App) {
@@ -502,5 +516,33 @@ mod tests {
         gui.cx.dispatch_action(Quit);
         gui.draw();
         assert!(!gui.is_open());
+    }
+
+    #[gpui::test]
+    fn quit_in_the_start_window_closes_only_it(cx: &mut TestAppContext) {
+        let sb = sandbox();
+        let gui = Gui::open(cx, &sb);
+        let start = cx.update(|cx| crate::start::open(None, cx)).expect("opens");
+        let mut visual = gpui::VisualTestContext::from_window(start.into(), cx);
+        // The test platform doesn't make a new window the active one.
+        visual.update(|window, _| window.activate_window());
+        visual.run_until_parked();
+        visual.dispatch_action(Quit);
+        visual.run_until_parked();
+        assert!(cx.update(crate::start::windows).is_empty());
+        assert!(gui.is_open(), "the repository's window stays");
+    }
+
+    #[gpui::test]
+    fn quit_no_window_took_closes_the_active_one(cx: &mut TestAppContext) {
+        let (a, b) = (sandbox(), sandbox());
+        let other = Gui::open(cx, &a);
+        let mut gui = Gui::open(cx, &b);
+        gui.cx.update(|window, _| window.activate_window());
+        gui.draw();
+        cx.update(quit_active);
+        gui.draw();
+        assert!(!gui.is_open());
+        assert!(other.is_open(), "the other window stays");
     }
 }

@@ -21,7 +21,7 @@ use crate::dialogs::{self, DialogCx};
 use crate::font::MonoFont;
 use crate::frame::frame_id;
 use crate::ime::{self, Ime};
-use crate::menus::{self, About, CheckForUpdates, RunCommand};
+use crate::menus::{self, About, CheckForUpdates, Quit, RunCommand};
 use crate::model::{AppEvent, AppModel};
 use crate::panes::{self, PaneCx};
 use crate::rows::WHEEL_STEP_LINES;
@@ -73,6 +73,8 @@ pub struct Shell {
     taskbar: crate::taskbar::Taskbar,
     /// What an input method is composing.
     ime: Ime,
+    /// Whether [`may_close`]'s question is open.
+    asking: Rc<Cell<bool>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -156,7 +158,7 @@ impl Shell {
         ];
         let font_key = FontKey::now(&model, cx);
         let style = font_key.style;
-        ask_before_closing(&model, window, cx);
+        let asking = ask_before_closing(&model, window, cx);
         if model.read(cx).app().config().ui.notifications {
             crate::notify::ask_permission(cx);
         }
@@ -176,6 +178,7 @@ impl Shell {
             font_key,
             taskbar: Default::default(),
             ime: Ime::default(),
+            asking,
             _subscriptions: subscriptions,
         }
     }
@@ -238,6 +241,16 @@ impl Shell {
         crate::update::check(window.window_handle(), self.model.downgrade(), cx);
     }
 
+    /// The app menu's Quit: closes this window, as the quit key does, and
+    /// leaves the others open. Asks first while a terminal editor runs in
+    /// it, as closing it does.
+    pub(crate) fn quit(&mut self, _: &Quit, window: &mut Window, cx: &mut Context<Self>) {
+        if may_close(&self.model, &self.asking, window, cx) {
+            self.model
+                .update(cx, |m, cx| m.send(Action::Command(Command::Quit), cx));
+        }
+    }
+
     /// Picks up a new [zoom](crate::zoom), [style](crate::look),
     /// [font](crate::font::UiFont) or font the picker is previewing: the
     /// font to match, and gpui-component's theme with it.
@@ -268,39 +281,47 @@ impl Shell {
 }
 
 /// Closing the window while a terminal editor runs in it (which would
-/// end the editor and lose what it hasn't saved) asks first.
-fn ask_before_closing(model: &Entity<AppModel>, window: &mut Window, cx: &mut Context<Shell>) {
+/// end the editor and lose what it hasn't saved) asks first. Returns the
+/// flag [`may_close`] keeps while it asks.
+fn ask_before_closing(model: &Entity<AppModel>, window: &mut Window, cx: &mut Context<Shell>) -> Rc<Cell<bool>> {
     let model = model.downgrade();
     let asking = Rc::new(Cell::new(false));
-    window.on_window_should_close(cx, move |window, cx| {
-        let Some(model) = model.upgrade() else {
-            return true;
-        };
-        if !model.read(cx).app().editor_running() {
-            return true;
-        }
-        if asking.replace(true) {
-            return false;
-        }
-        let answer = window.prompt(
-            PromptLevel::Warning,
-            "An editor is still running",
-            Some("Closing the window stops it, and anything it hasn't saved is lost."),
-            &[CLOSE, "Cancel"],
-            cx,
-        );
-        let (asking, handle) = (asking.clone(), window.window_handle());
-        cx.spawn(async move |cx| {
-            let close = answer.await == Ok(0);
-            asking.set(false);
-            if close {
-                tracing::info!("closing the window with its editor running");
-                let _ = handle.update(cx, |_, window, _| window.remove_window());
-            }
-        })
-        .detach();
-        false
+    let flag = asking.clone();
+    window.on_window_should_close(cx, move |window, cx| match model.upgrade() {
+        Some(model) => may_close(&model, &flag, window, cx),
+        None => true,
     });
+    asking
+}
+
+/// Whether the window can close now. While a terminal editor runs in it,
+/// no: it asks (once at a time, which `asking` keeps track of), and closes
+/// the window itself if the answer is to.
+fn may_close(model: &Entity<AppModel>, asking: &Rc<Cell<bool>>, window: &mut Window, cx: &mut App) -> bool {
+    if !model.read(cx).app().editor_running() {
+        return true;
+    }
+    if asking.replace(true) {
+        return false;
+    }
+    let answer = window.prompt(
+        PromptLevel::Warning,
+        "An editor is still running",
+        Some("Closing the window stops it, and anything it hasn't saved is lost."),
+        &[CLOSE, "Cancel"],
+        cx,
+    );
+    let (asking, handle) = (asking.clone(), window.window_handle());
+    cx.spawn(async move |cx| {
+        let close = answer.await == Ok(0);
+        asking.set(false);
+        if close {
+            tracing::info!("closing the window with its editor running");
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+    })
+    .detach();
+    false
 }
 
 /// The button that closes the window anyway.
@@ -486,6 +507,7 @@ impl Render for Shell {
             .on_action(cx.listener(Self::run_command))
             .on_action(cx.listener(Self::about))
             .on_action(cx.listener(Self::check_for_updates))
+            .on_action(cx.listener(Self::quit))
             .size_full()
             .flex()
             .flex_col()

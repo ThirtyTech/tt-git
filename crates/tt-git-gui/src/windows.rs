@@ -280,6 +280,27 @@ mod tests {
     }
 
     #[gpui::test]
+    fn quit_closes_only_its_own_window(cx: &mut TestAppContext) {
+        setup(cx);
+        // The window opened first, then the one opened last.
+        for quit_first in [true, false] {
+            let (a, b) = (sandbox("a.txt"), sandbox("b.txt"));
+            let (first, second) = (open(cx, &a), open(cx, &b));
+            let (mut quit, mut other) = if quit_first { (first, second) } else { (second, first) };
+            quit.cx.dispatch_action(crate::menus::Quit);
+            quit.draw();
+            assert!(!quit.is_open());
+            assert!(other.is_open(), "the other window stays");
+            other.keystrokes("tab");
+            assert_eq!(other.read(|app| app.focus()), tt_git_app::panes::PaneId::Status);
+            // On its own now, it closes too.
+            other.cx.dispatch_action(crate::menus::Quit);
+            other.draw();
+            assert_eq!(cx.windows().len(), 0);
+        }
+    }
+
+    #[gpui::test]
     fn opening_a_repo_that_has_a_window_brings_that_one_forward(cx: &mut TestAppContext) {
         setup(cx);
         let a = sandbox("a.txt");
