@@ -79,7 +79,9 @@ Things that work differently from the TUI, on purpose:
   `App::enable_open_repository` offers) opens another in a window of its
   own. Opening another worktree still replaces the window, as the TUI
   does. Closing a window whose terminal editor is running asks first, and
-  so does Quit (`menus::quit_all`, asking in a window with one running).
+  so does Quit in that window (both through `shell::may_close`). Restarting
+  after an update quits every window (`menus::quit_all`), asking in a
+  window with one running.
 - **One process, many windows.** Nothing a window runs goes by the
   process's current folder, which windows share: git runs in the
   repository (`GitCli`), plugins in their own folder, editors and agents in
@@ -453,8 +455,10 @@ disabled, since a key would go there too.
 Every command item carries one action, `menus::RunCommand(Command)`. The
 shell handles it by sending `Action::Command`, which is what a bound key
 does. No GPUI key binding is made: the key is part of the item's text.
-`About` and `Quit` are the only other actions; `Quit` sends the quit
-command to every window. `About` sends `Command::About`, as *About* in
+`About`, `CheckForUpdates` and `Quit` are the only other actions. `Quit`
+sends the quit command to its own window (`Shell::quit`); when no shell
+takes it (the start window is active, on macOS), `menus::init`'s handler
+closes the active window. `About` sends `Command::About`, as *About* in
 the palette does, which opens `Modal::About`. The GUI draws it in
 `dialogs/about.rs`: the icon at 96px (`menus::icon::about_icon`), the
 version, the developer, and links to the repository, gpui.rs and the

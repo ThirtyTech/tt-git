@@ -83,9 +83,10 @@ and the title is dimmed after a divider.
 
 While a dialog, the help popup or an error is open, the command items are
 greyed out, since a key would go to that instead. *About tt-git*, *Check for
-Updates…* and *Quit* always work. *Quit* closes every window; <kbd>q</kbd> closes only the window
-you press it in. If a [terminal editor](#editing-files) is running in any
-window, *Quit* asks first, in that window.
+Updates…* and *Quit* always work. *Quit* closes only the window you pick it in, as <kbd>q</kbd>
+does; your other windows stay open, and tt-git quits when the last one
+closes. If a [terminal editor](#editing-files) is running in the window,
+*Quit* asks first.
 
 ### About
 
@@ -580,11 +581,12 @@ The first press says *&lt;editor&gt; is still running: quit it to come back,
 or press &lt;key&gt; again to stop it*. A second press in a row stops it, and
 the help bar says *stopped &lt;editor&gt;*.
 
-Closing the window while the editor runs asks first: *An editor is still
+Closing the window while the editor runs, or picking *Quit*, asks first: *An editor is still
 running. Closing the window stops it, and anything it hasn't saved is
 lost.* Choose **Close** or **Cancel**.
 
-*Quit* asks the same in a window with an editor running: *Quitting stops it,
+[Updating](/desktop/install/#updating) restarts tt-git, which closes every
+window, so it asks too if any window has an editor running: *Quitting stops it,
 and anything it hasn't saved is lost.* (or how many windows have one).
 Choose **Quit** or **Cancel**.
 
