@@ -625,7 +625,7 @@ fn repo_for_fast_forward() -> Sandbox {
 }
 
 fn select_branch(t: &mut TestDriver, name: &str) {
-    t.press("3").press("g");
+    t.focus(PaneId::Branches).press("g");
     let idx = t.app().branches().visible().position(|b| b.name == name).unwrap();
     for _ in 0..idx {
         t.press("j");

@@ -31,7 +31,10 @@ mod tests {
 
     /// Opens the confirm for deleting branch `topic`.
     fn ask_to_delete(gui: &mut Gui) {
-        gui.press("3");
+        // Its number again would zoom.
+        if gui.read(|app| app.focus()) != PaneId::Branches {
+            gui.press("3");
+        }
         assert_eq!(gui.read(|app| app.focus()), PaneId::Branches);
         let rows = gui.read(|app| app.branches().entries().len());
         // Down to topic, whichever row it's on.

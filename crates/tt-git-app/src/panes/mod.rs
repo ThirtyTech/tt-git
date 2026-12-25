@@ -18,6 +18,8 @@ pub use status::StatusPane;
 
 use tt_git_core::time::relative_changes_at;
 
+use crate::keymap::Command;
+
 /// When the relative dates last drawn were drawn, and when the first of
 /// them changes.
 #[derive(Debug, Clone, Copy)]
@@ -71,6 +73,16 @@ impl PaneId {
 
     pub fn number(self) -> usize {
         PaneId::ALL.iter().position(|p| *p == self).unwrap_or(0) + 1
+    }
+
+    /// The command that focuses this pane.
+    pub fn focus_command(self) -> Command {
+        match self {
+            PaneId::Graph => Command::FocusGraph,
+            PaneId::Status => Command::FocusStatus,
+            PaneId::Branches => Command::FocusBranches,
+            PaneId::Details => Command::FocusDetails,
+        }
     }
 
     /// The name used in config and by plugins.

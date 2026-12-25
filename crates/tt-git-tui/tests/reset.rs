@@ -2,13 +2,14 @@
 
 use tt_git_testkit::{Sandbox, TestDriver};
 use tt_git_tui::modal::Modal;
+use tt_git_tui::panes::PaneId;
 
 fn read(sb: &Sandbox, path: &str) -> Option<String> {
     std::fs::read_to_string(sb.path().join(path)).ok()
 }
 
 fn select_commit(t: &mut TestDriver, summary: &str) {
-    t.press("1").press("g");
+    t.focus(PaneId::Graph).press("g");
     let idx = t
         .app()
         .graph()
@@ -22,7 +23,7 @@ fn select_commit(t: &mut TestDriver, summary: &str) {
 }
 
 fn select_branch(t: &mut TestDriver, name: &str) {
-    t.press("3").press("g");
+    t.focus(PaneId::Branches).press("g");
     let idx = t.app().branches().visible().position(|b| b.name == name).unwrap();
     for _ in 0..idx {
         t.press("j");

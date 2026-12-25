@@ -230,8 +230,8 @@ struct Back {
     details_open: bool,
 }
 
-/// How much of the screen the graph and details panes take. `+` toggles
-/// between [`Zoom::Off`] and [`Zoom::Full`] (or [`Zoom::Status`] from the
+/// How much of the screen the graph and details panes take. `+`, or the
+/// focused pane's number again, toggles between [`Zoom::Off`] and [`Zoom::Full`] (or [`Zoom::Status`] from the
 /// status pane); `space` in a fullscreen graph opens details below it in
 /// [`Zoom::Wide`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -1184,6 +1184,13 @@ impl App {
             return;
         }
         if let Some(cmd) = self.keymap.lookup(context, combo) {
+            // The focused pane's own number zooms. Only as a key: a menu or
+            // the palette asking for the pane just focuses it.
+            let cmd = if cmd == self.focus.focus_command() {
+                Command::Zoom
+            } else {
+                cmd
+            };
             self.update(Action::Command(cmd));
         }
     }
